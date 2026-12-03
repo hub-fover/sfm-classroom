@@ -1,9 +1,14 @@
 {
   "title": "三文鱼餐盘",
   "description": "手机从不同位置拍摄同一只餐盘。桌面、餐盘边缘和食物细节为照片提供了可匹配的纹理。",
-  "observation": "在原图和点云中找出餐盘边缘与食物纹理，比较木桌上的可见区域。再试着用 3 张相邻照片重建，观察哪些区域不再出现。",
+  "observation": "对照原图、点云和纹理表面，找出餐盘边缘与食物纹理。观察哪些地方有贴图，哪些地方因几何覆盖不足而留空。",
   "representative": [0, 3, 7],
-  "reconstruction": {"preview": "./sample/reconstruction.webp", "registered": 8, "points": 1684},
+  "reconstruction": {
+    "preview": "./sample/reconstruction.webp",
+    "registered": 8,
+    "points": 1684,
+    "surface": {"preview": "./sample/surface-preview.webp", "triangles": 1770}
+  },
   "source": "Reconstruction Scenes · chili-salmon-bowl",
   "sourceUrl": "https://huggingface.co/datasets/promc/reconstruction-scenes/tree/main/chili-salmon-bowl/images",
   "credit": "Charin Rungchaowarat（promc）· CC0 1.0 · 手机实拍，已缩放压缩",

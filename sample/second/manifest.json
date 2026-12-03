@@ -1,7 +1,7 @@
 {
   "title": "科尔诺攀岩岩壁",
   "description": "无人机从多个侧向位置拍摄同一片岩壁，保留岩石裂缝、植被与坡脚。",
-  "observation": "旋转点云观察岩壁的正面和侧面。对照原片，岩石裂缝、植被与铁轨附近的点分布有何不同？",
+  "observation": "在同一视角切换点云和纹理渲染，再旋转观察岩壁侧面。哪些石纹形成了可见的面，哪些位置仍有孔洞？",
   "source": "Wikimedia Commons · Korno climbing rock",
   "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Photogrammetry_of_Korno_climbing_rock",
   "credit": "Zbytovsky · CC0 1.0 · 无人机实拍，已缩放压缩",
@@ -61,6 +61,7 @@
     "ply": "./sample/second/reconstruction.ply",
     "registered": 8,
     "points": 4876,
+    "surface": { "preview": "./sample/second/surface-preview.webp", "triangles": 7969 },
     "view": { "yaw": 0.48, "pitch": 0.32, "zoom": 1.2 }
   }
 }

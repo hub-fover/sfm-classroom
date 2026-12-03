@@ -14,14 +14,15 @@ const takePhoto = get('take-photo');
 const runButton = get('reconstruct');
 const sampleButton = get('load-sample');
 const caseButton = get('run-sample-case');
+const caseSurfaceButton = get('run-surface-case');
 const resultPanel = get('result-panel');
 const matchDialog = get('match-dialog');
 const viewer = new CloudViewer(get('point-canvas'));
 const capturePlan = new CapturePlan(get('capture-plan-canvas'));
 const caseTabs = Array.from(document.querySelectorAll('.case-tabs [role="tab"]'));
 const caseSources = {
-  bowl: './sample/manifest.json?v=3',
-  rock: './sample/second/manifest.json?v=4',
+  bowl: './sample/manifest.json?v=5',
+  rock: './sample/second/manifest.json?v=5',
 };
 const caseCatalog = new Map();
 const numberFormat = new Intl.NumberFormat('zh-CN');
@@ -39,6 +40,7 @@ let selectedCase = Object.hasOwn(caseSources, requestedCase) ? requestedCase : '
 let nextPhotoId = 1;
 let currentRun = null;
 let currentResult = null;
+let surfaceResult = null;
 let matchRequest = 0;
 
 function setMessage(message, kind = '') {
@@ -54,7 +56,11 @@ function setScene(label, state = '') {
 
 function resetScene() {
   currentResult = null;
+  surfaceResult = null;
   viewer.clear();
+  updateViewSwitch('points');
+  setRenderStatus('');
+  get('view-surface').disabled = true;
   get('viewer-empty').hidden = false;
   get('viewer-controls').hidden = true;
   get('progress-overlay').hidden = true;
@@ -65,7 +71,7 @@ function resetScene() {
   get('show-cameras').disabled = true;
   get('download-ply').disabled = true;
   get('empty-title').textContent = '等待重建';
-  get('empty-copy').textContent = '添加照片后开始实验，点云将在这里显示';
+  get('empty-copy').textContent = '添加照片后开始重建，查看点云和纹理渲染';
   setScene(photos.length >= minimumPhotos ? '可以重建' : '等待照片');
 }
 
@@ -82,6 +88,7 @@ function refreshControls() {
   runButton.disabled = busy || photos.length < minimumPhotos;
   sampleButton.disabled = busy || !sampleReady;
   caseButton.disabled = busy || !sampleReady;
+  caseSurfaceButton.disabled = busy || !sampleReady;
   for (const tab of caseTabs) tab.disabled = loadingPhotos || !caseCatalog.has(tab.dataset.case);
   for (const button of get('photo-list').querySelectorAll('button')) button.disabled = busy;
   takePhoto.disabled = !video.videoWidth || !cameraStream || takingPhoto || full;
@@ -270,6 +277,15 @@ function selectCase(id, updateLink = false) {
   preview.src = sample.reconstruction.preview;
   preview.alt = `${sample.title}的彩色稀疏点云实测结果`;
   get('case-result-caption').textContent = `本次定位 ${sample.reconstruction.registered}/${sample.images.length} 个视角，生成 ${numberFormat.format(sample.reconstruction.points)} 个三维点`;
+  const surface = sample.reconstruction.surface;
+  get('case-surface').hidden = !surface?.preview;
+  get('case-comparison').toggleAttribute('data-surface', Boolean(surface?.preview));
+  if (surface?.preview) {
+    const rendered = get('case-surface-preview');
+    rendered.src = surface.preview;
+    rendered.alt = `${sample.title}的实际纹理渲染预览`;
+    get('case-surface-caption').textContent = `${numberFormat.format(surface.triangles)} 个面片，纹理来自本组的实拍照片`;
+  }
   const pointCloud = get('case-preview-ply');
   pointCloud.hidden = !sample.reconstruction.ply;
   if (sample.reconstruction.ply) pointCloud.href = sample.reconstruction.ply;
@@ -358,7 +374,7 @@ function setCaseStatus(message) {
   status.hidden = !message;
 }
 
-async function runSampleCase() {
+async function runSampleCase(view = 'points') {
   if (photos.some((photo) => !photo.sampleId)) {
     setCaseStatus('实验区已有你添加的照片。请完成当前实验，或清空后再次运行示例。');
     return;
@@ -370,7 +386,7 @@ async function runSampleCase() {
   }
   setCaseStatus('');
   if (!matchMedia('(max-width: 690px)').matches) resultPanel.scrollIntoView({ block: 'start' });
-  await reconstruct();
+  await reconstruct(view);
 }
 
 function stopCamera() {
@@ -464,6 +480,70 @@ function showError(run, message) {
   setMessage(message, 'error');
 }
 
+function updateViewSwitch(mode) {
+  get('view-points').setAttribute('aria-pressed', String(mode === 'points'));
+  get('view-surface').setAttribute('aria-pressed', String(mode === 'surface'));
+  get('surface-info').hidden = mode !== 'surface';
+}
+
+function setRenderStatus(message) {
+  const status = get('render-status');
+  status.textContent = message;
+  status.hidden = !message;
+}
+
+async function selectResultView(mode) {
+  const state = surfaceResult;
+  if (!state) return;
+  state.requestedView = mode;
+  if (mode === 'points') {
+    viewer.setMode('points');
+    updateViewSwitch('points');
+    setRenderStatus('');
+    return;
+  }
+  if (state.ready && viewer.setMode('surface')) {
+    updateViewSwitch('surface');
+    setRenderStatus('');
+    return;
+  }
+  setRenderStatus('正在生成纹理表面…');
+  if (state.generating) return;
+  state.generating = true;
+  state.ready = false;
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (surfaceResult !== state) return;
+    const surface = buildTexturedSurface(currentResult, state.frames);
+    if (!surface) {
+      if (state.requestedView === 'surface') setRenderStatus('可连接的点太少。试着补拍几张重叠更多的照片。');
+      return;
+    }
+    const image = photos[surface.imageIndex]?.blob;
+    const uploaded = image && await viewer.setSurface(surface, image);
+    if (surfaceResult !== state) return;
+    if (!uploaded) {
+      if (state.requestedView === 'surface') setRenderStatus('当前设备暂无法显示纹理，已保留点云视图。');
+      return;
+    }
+    state.ready = true;
+    get('surface-summary').textContent = `${numberFormat.format(surface.triangleCount)} 个三角面片，纹理来自视角 ${surface.imageIndex + 1}。`;
+    if (state.requestedView === 'surface') {
+      if (viewer.setMode('surface')) {
+        updateViewSwitch('surface');
+        setRenderStatus('');
+      } else {
+        state.ready = false;
+        setRenderStatus('纹理视图暂时不可用，可以继续查看点云。');
+      }
+    }
+  } catch {
+    if (surfaceResult === state && state.requestedView === 'surface') setRenderStatus('纹理渲染暂不可用，点云可以继续查看。');
+  } finally {
+    state.generating = false;
+  }
+}
+
 function showResult(run, result) {
   if (!result.points?.length || result.cameras?.length < 2) {
     showError(run, '匹配点不足，试着在相邻位置补拍几张清晰照片。');
@@ -471,12 +551,14 @@ function showResult(run, result) {
   }
   if (!finishRun(run)) return;
   currentResult = result;
+  surfaceResult = { frames: run.frames, requestedView: 'points', ready: false, generating: false };
   viewer.setResult(result, run.sampleView);
   viewer.setCamerasVisible(get('show-cameras').checked);
   get('viewer-empty').hidden = true;
   get('viewer-controls').hidden = false;
   get('show-cameras').disabled = false;
   get('download-ply').disabled = false;
+  get('view-surface').disabled = false;
   get('point-count').textContent = numberFormat.format(result.points.length);
   get('camera-count').textContent = `${result.cameras.length}/${photos.length}`;
   const detail = get('result-detail');
@@ -494,6 +576,7 @@ function showResult(run, result) {
   setScene(partial ? '部分完成' : '重建完成', 'done');
   setMessage(`重建完成，已定位 ${result.cameras.length} 张照片。`);
   if (matchMedia('(max-width: 690px)').matches) resultPanel.scrollIntoView({ block: 'start' });
+  if (run.view === 'surface') selectResultView('surface');
 }
 
 function onWorkerMessage(run, { data }) {
@@ -519,10 +602,10 @@ function onWorkerMessage(run, { data }) {
   setProgress(label, percent, description);
 }
 
-async function reconstruct() {
+async function reconstruct(view = 'points') {
   if (currentRun || loadingPhotos || photos.length < minimumPhotos) return;
   resetScene();
-  const run = { worker: null };
+  const run = { worker: null, view };
   currentRun = run;
   refreshControls();
   get('viewer-empty').hidden = true;
@@ -552,6 +635,7 @@ async function reconstruct() {
     const sameCase = sample && photos.every((photo) => photo.sampleId === sampleId);
     const options = sameCase ? { focal: sample.focalRatio } : {};
     if (sameCase && photos.length === sample.images.length) run.sampleView = sample.reconstruction.view;
+    run.frames = images.map(({ width, height }) => ({ width, height }));
     worker.postMessage({ type: 'reconstruct', images, options }, images.map((image) => image.data.buffer));
   } catch {
     showError(run, '无法读取照片或启动重建。请重试，或减少照片数量。');
@@ -630,7 +714,8 @@ get('clear-photos').addEventListener('click', () => {
   get('open-camera').focus();
 });
 sampleButton.addEventListener('click', () => loadSample(caseCatalog.get(selectedCase)));
-caseButton.addEventListener('click', runSampleCase);
+caseButton.addEventListener('click', () => runSampleCase());
+caseSurfaceButton.addEventListener('click', () => runSampleCase('surface'));
 for (const tab of caseTabs) {
   tab.addEventListener('click', () => selectCase(tab.dataset.case, true));
   tab.addEventListener('keydown', (event) => {
@@ -670,7 +755,7 @@ window.addEventListener('pagehide', () => {
 });
 takePhoto.addEventListener('click', capturePhoto);
 video.addEventListener('loadeddata', refreshControls);
-runButton.addEventListener('click', reconstruct);
+runButton.addEventListener('click', () => reconstruct());
 get('cancel-run').addEventListener('click', () => {
   if (!currentRun) return;
   finishRun(currentRun);
@@ -683,6 +768,17 @@ get('zoom-out').addEventListener('click', () => viewer.zoom(.8));
 get('reset-view').addEventListener('click', () => viewer.reset());
 get('show-cameras').addEventListener('change', (event) => viewer.setCamerasVisible(event.target.checked));
 get('download-ply').addEventListener('click', exportPly);
+get('view-points').addEventListener('click', () => selectResultView('points'));
+get('view-surface').addEventListener('click', () => selectResultView('surface'));
+get('point-canvas').addEventListener('surfacelost', () => {
+  if (!surfaceResult) return;
+  surfaceResult.ready = false;
+  updateViewSwitch('points');
+  if (surfaceResult.requestedView === 'surface') setRenderStatus('纹理视图已暂停。可点击「纹理渲染」重试。');
+});
+get('download-render').addEventListener('click', () => {
+  get('point-canvas').toBlob((blob) => { if (blob) downloadBlob(blob, 'sfm-textured-render.png'); }, 'image/png');
+});
 get('inspect-matches').addEventListener('click', inspectMatches);
 get('close-matches').addEventListener('click', () => matchDialog.close());
 matchDialog.addEventListener('close', () => { matchRequest++; });

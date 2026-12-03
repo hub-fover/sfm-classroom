@@ -42,6 +42,8 @@
       this.showCameras = true;
       this.pointSize = 2;
       this.frame = null;
+      this.mode = "points";
+      this.surfaceRevision = 0;
       this.canvas.style.touchAction = "pan-y";
       if (!canvas.hasAttribute("tabindex")) canvas.tabIndex = 0;
       if (!canvas.hasAttribute("aria-label")) {
@@ -54,6 +56,8 @@
     }
 
     setResult(result, view) {
+      this.clearSurface();
+      this.normalization = null;
       this.points = [];
       this.cameras = [];
       this.cameraSpan = 0;
@@ -65,7 +69,9 @@
         const high = Math.ceil((points.length - 1) * 0.96);
         const center = axes.map((axis) => (axis[low] + axis[high]) / 2);
         const extent = Math.max(...axes.map((axis) => axis[high] - axis[low]), 1e-8);
-        const normalize = ({ x, y, z }) => [x, y, z].map((value, index) => (value - center[index]) / extent * 1.6);
+        const scale = 1.6 / extent;
+        this.normalization = { center, scale };
+        const normalize = ({ x, y, z }) => [x, y, z].map((value, index) => (value - center[index]) * scale);
         this.floor = (axes[1][high] - center[1]) / extent * 1.6 + 0.17;
         this.points = points.map((point) => ({ position: normalize(point), color: pointColor(point) }));
         this.cameras = (result.cameras ?? []).filter(hasPosition).map((camera) => ({
@@ -82,6 +88,49 @@
 
     clear() {
       this.setResult(null);
+    }
+
+    async setSurface(surface, imageBlob) {
+      this.clearSurface();
+      const revision = this.surfaceRevision;
+      const Renderer = window.SurfaceRenderer;
+      if (!surface || !imageBlob || !this.normalization || !Renderer) return false;
+      let photo;
+      try {
+        if (!this.surfaceRenderer) {
+          const renderer = new Renderer(() => this.loseSurface(renderer));
+          this.surfaceRenderer = renderer;
+        }
+        photo = await Renderer.decodeImage(imageBlob);
+        if (revision !== this.surfaceRevision) return false;
+        return this.surfaceRenderer.upload(surface, photo, this.normalization);
+      } catch {
+        return false;
+      } finally {
+        photo?.close?.();
+      }
+    }
+
+    clearSurface() {
+      this.surfaceRevision += 1;
+      this.surfaceRenderer?.clear();
+      this.mode = "points";
+      this.schedule();
+    }
+
+    setMode(mode) {
+      if (mode !== "points" && mode !== "surface") return false;
+      if (mode === "surface" && !this.surfaceRenderer?.ready) return false;
+      this.mode = mode;
+      this.schedule();
+      return true;
+    }
+
+    loseSurface(renderer) {
+      if (renderer !== this.surfaceRenderer) return;
+      this.clearSurface();
+      this.surfaceRenderer = null;
+      this.canvas.dispatchEvent(new Event("surfacelost"));
     }
 
     reset() {
@@ -216,6 +265,31 @@
         return;
       }
 
+      const surfaceDrawn = this.mode === "surface" && this.drawSurface({
+        width, height, pixelWidth, pixelHeight, centerX, centerY, scale, cameraDistance,
+        cosineYaw, sineYaw, cosinePitch, sinePitch,
+      });
+      if (!surfaceDrawn) this.drawPoints(project, width, height, cameraDistance);
+      if (this.showCameras) this.drawCameras(project);
+    }
+
+    drawSurface(view) {
+      const renderer = this.surfaceRenderer;
+      try {
+        const rendered = renderer?.render(view);
+        if (rendered) {
+          this.context.drawImage(rendered, 0, 0, view.width, view.height);
+          return true;
+        }
+      } catch {
+        // Keep the reconstruction available through the Canvas point view.
+      }
+      this.loseSurface(renderer);
+      return false;
+    }
+
+    drawPoints(project, width, height, cameraDistance) {
+      const { context } = this;
       const projected = [];
       for (const point of this.points) {
         const screen = project(point.position);
@@ -230,7 +304,6 @@
         context.fillRect(point.x - size / 2, point.y - size / 2, size, size);
       }
       context.globalAlpha = 1;
-      if (this.showCameras) this.drawCameras(project);
     }
 
     drawGrid(project, height, empty) {

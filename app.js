@@ -19,7 +19,10 @@ const matchDialog = get('match-dialog');
 const viewer = new CloudViewer(get('point-canvas'));
 const capturePlan = new CapturePlan(get('capture-plan-canvas'));
 const caseTabs = Array.from(document.querySelectorAll('.case-tabs [role="tab"]'));
-const caseSources = { bowl: './sample/manifest.json?v=3', rock: './sample/second/manifest.json' };
+const caseSources = {
+  bowl: './sample/manifest.json?v=3',
+  rock: './sample/second/manifest.json?v=4',
+};
 const caseCatalog = new Map();
 const numberFormat = new Intl.NumberFormat('zh-CN');
 const captureModeNotes = {
@@ -31,7 +34,8 @@ let loadingPhotos = false;
 let cameraStream = null;
 let cameraRequest = 0;
 let takingPhoto = false;
-let selectedCase = 'bowl';
+const requestedCase = new URLSearchParams(location.search).get('case');
+let selectedCase = Object.hasOwn(caseSources, requestedCase) ? requestedCase : 'bowl';
 let nextPhotoId = 1;
 let currentRun = null;
 let currentResult = null;
@@ -240,10 +244,15 @@ function createCasePhoto(image, index, showLabel) {
   return link;
 }
 
-function selectCase(id) {
+function selectCase(id, updateLink = false) {
   const sample = caseCatalog.get(id);
   if (!sample) return;
   selectedCase = id;
+  if (updateLink) {
+    const link = new URL(location.href);
+    link.searchParams.set('case', id);
+    history.replaceState(null, '', link);
+  }
   for (const tab of caseTabs) {
     const selected = tab.dataset.case === id;
     tab.setAttribute('aria-selected', String(selected));
@@ -261,8 +270,17 @@ function selectCase(id) {
   preview.src = sample.reconstruction.preview;
   preview.alt = `${sample.title}的彩色稀疏点云实测结果`;
   get('case-result-caption').textContent = `本次定位 ${sample.reconstruction.registered}/${sample.images.length} 个视角，生成 ${numberFormat.format(sample.reconstruction.points)} 个三维点`;
+  const pointCloud = get('case-preview-ply');
+  pointCloud.hidden = !sample.reconstruction.ply;
+  if (sample.reconstruction.ply) pointCloud.href = sample.reconstruction.ply;
+  const archive = get('case-archive');
+  archive.hidden = !sample.archive;
+  if (sample.archive) archive.href = sample.archive;
   get('case-credit').textContent = `照片来源 ${sample.credit}`;
   get('case-source').href = sample.sourceUrl;
+  const licenseLink = get('case-license');
+  licenseLink.hidden = !sample.licenseUrl;
+  if (sample.licenseUrl) licenseLink.href = sample.licenseUrl;
   get('case-inputs').open = false;
   get('case-inputs-label').textContent = `查看全部 ${sample.images.length} 张输入照片`;
   get('case-inputs-grid').replaceChildren(...sample.images.map((image, index) => createCasePhoto(image, index, true)));
@@ -453,7 +471,7 @@ function showResult(run, result) {
   }
   if (!finishRun(run)) return;
   currentResult = result;
-  viewer.setResult(result);
+  viewer.setResult(result, run.sampleView);
   viewer.setCamerasVisible(get('show-cameras').checked);
   get('viewer-empty').hidden = true;
   get('viewer-controls').hidden = false;
@@ -531,7 +549,9 @@ async function reconstruct() {
     worker.addEventListener('messageerror', () => showError(run, '重建结果无法读取，请重试。'));
     const sampleId = photos[0].sampleId;
     const sample = caseCatalog.get(sampleId);
-    const options = sample && photos.every((photo) => photo.sampleId === sampleId) ? { focal: sample.focalRatio } : {};
+    const sameCase = sample && photos.every((photo) => photo.sampleId === sampleId);
+    const options = sameCase ? { focal: sample.focalRatio } : {};
+    if (sameCase && photos.length === sample.images.length) run.sampleView = sample.reconstruction.view;
     worker.postMessage({ type: 'reconstruct', images, options }, images.map((image) => image.data.buffer));
   } catch {
     showError(run, '无法读取照片或启动重建。请重试，或减少照片数量。');
@@ -612,7 +632,7 @@ get('clear-photos').addEventListener('click', () => {
 sampleButton.addEventListener('click', () => loadSample(caseCatalog.get(selectedCase)));
 caseButton.addEventListener('click', runSampleCase);
 for (const tab of caseTabs) {
-  tab.addEventListener('click', () => selectCase(tab.dataset.case));
+  tab.addEventListener('click', () => selectCase(tab.dataset.case, true));
   tab.addEventListener('keydown', (event) => {
     const available = caseTabs.filter((item) => !item.disabled);
     const index = available.indexOf(tab);
@@ -625,7 +645,7 @@ for (const tab of caseTabs) {
     const next = destinations[event.key];
     if (!next) return;
     event.preventDefault();
-    selectCase(next.dataset.case);
+    selectCase(next.dataset.case, true);
     next.focus();
   });
 }

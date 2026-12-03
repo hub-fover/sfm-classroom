@@ -53,10 +53,11 @@
       this.reset();
     }
 
-    setResult(result) {
+    setResult(result, view) {
       this.points = [];
       this.cameras = [];
       this.cameraSpan = 0;
+      this.startingView = view;
       const points = result?.points?.filter(hasPosition) ?? [];
       if (points.length) {
         const axes = ["x", "y", "z"].map((axis) => points.map((point) => point[axis]).sort((a, b) => a - b));
@@ -84,9 +85,10 @@
     }
 
     reset() {
-      this.yaw = initialYaw;
-      this.pitch = initialPitch;
-      this.magnification = 1;
+      const { yaw, pitch, zoom } = this.startingView ?? {};
+      this.yaw = Number.isFinite(yaw) ? yaw : initialYaw;
+      this.pitch = Number.isFinite(pitch) ? clamp(pitch, -1.48, 1.48) : initialPitch;
+      this.magnification = Number.isFinite(zoom) ? clamp(zoom, 0.2, 5.5) : 1;
       this.schedule();
     }
 

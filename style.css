@@ -161,10 +161,12 @@ progress::-moz-progress-bar { background: #729cfe; }
 .case-photos img, .case-preview img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
 .case-preview img { object-fit: contain; }
 .case-figure figcaption { display: grid; gap: 4px; margin-top: 9px; }
+.case-figure figcaption a { width: fit-content; min-height: 36px; display: inline-flex; align-items: center; font-size: .875rem; }
 .case-figure figcaption span, .case-credit { color: var(--muted); font-size: .875rem; line-height: 1.5; }
 .case-credit { margin-top: 16px; }
 .case-observation { display: flex; align-items: baseline; gap: 9px; margin-top: 17px; padding: 11px 13px; background: #f2f6fd; border-radius: 9px; line-height: 1.55; }
 .case-observation strong { color: #254b97; white-space: nowrap; }
+.case-archive { display: inline-flex; align-items: center; min-height: 38px; margin-top: 7px; font-size: .9rem; font-weight: 700; }
 .case-inputs { margin-top: 12px; }
 .case-inputs summary { width: fit-content; padding: 7px 0; color: var(--accent-dark); cursor: pointer; font-weight: 700; }
 .case-inputs-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 7px; margin-top: 6px; }

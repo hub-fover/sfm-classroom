@@ -7,11 +7,11 @@
   <meta name="description" content="用手机拍摄同一物体的多视角照片，在浏览器中完成运动恢复结构实验。">
   <title>SfM 实拍实验室</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='13' fill='%232858df'/%3E%3Cpath d='m24 10 12 7v14l-12 7-12-7V17zm0 14 12-7m-12 7-12-7m12 7v14' stroke='white' fill='none' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./style.css?v=3">
-  <script defer src="./viewer.js"></script>
+  <link rel="stylesheet" href="./style.css?v=4">
+  <script defer src="./viewer.js?v=4"></script>
   <script defer src="./capture-plan.js"></script>
   <script defer src="./matches.js"></script>
-  <script defer src="./app.js?v=3"></script>
+  <script defer src="./app.js?v=4"></script>
 </head>
 <body>
   <header class="site-header">
@@ -152,15 +152,16 @@
             <div class="case-preview">
               <img id="case-preview" src="./sample/reconstruction.webp" loading="lazy" alt="用示例照片重建的餐盘彩色稀疏点云">
             </div>
-            <figcaption><strong>重建结果</strong><span id="case-result-caption">本次定位 8/8 个视角，生成 1,684 个三维点</span></figcaption>
+            <figcaption><strong>重建结果</strong><span id="case-result-caption">本次定位 8/8 个视角，生成 1,684 个三维点</span><a id="case-preview-ply" download hidden>下载这份点云 PLY</a></figcaption>
           </figure>
         </div>
         <p class="case-observation"><strong>观察任务</strong><span id="case-observation">在原图和点云中找出餐盘边缘与食物纹理，比较木桌上的可见区域。</span></p>
+        <a class="case-archive" id="case-archive" download hidden>下载本案例照片和点云</a>
         <details class="case-inputs" id="case-inputs">
           <summary id="case-inputs-label">查看全部输入照片</summary>
           <div id="case-inputs-grid" class="case-inputs-grid"></div>
         </details>
-        <p class="case-credit"><span id="case-credit">照片来源 Charin Rungchaowarat（promc），CC0 1.0。</span> <a id="case-source" href="https://huggingface.co/datasets/promc/reconstruction-scenes/tree/main/chili-salmon-bowl/images" target="_blank" rel="noopener noreferrer">查看原始照片</a></p>
+        <p class="case-credit"><span id="case-credit">照片来源 Charin Rungchaowarat（promc），CC0 1.0。</span> <a id="case-source" href="https://huggingface.co/datasets/promc/reconstruction-scenes/tree/main/chili-salmon-bowl/images" target="_blank" rel="noopener noreferrer">查看原始照片</a> <a id="case-license" target="_blank" rel="noopener noreferrer" hidden>许可条款</a></p>
       </article>
     </section>
 

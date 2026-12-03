@@ -151,7 +151,8 @@
     }
     const coverage = surfaceArea / (width * height);
     const quality = triangleCount * Math.sqrt(coverage);
-    return { imageIndex: camera.imageIndex, positions, uv, triangleCount, quality };
+    const diagnostics = { projectedPoints: vertices.length, candidateTriangles: triangles.length / 3, textureCoverage: coverage };
+    return { imageIndex: camera.imageIndex, positions, uv, triangleCount, diagnostics, quality };
   }
 
   // frames are indexed by original photo order and use the pixel dimensions
@@ -172,7 +173,7 @@
       if (surface && (!best || surface.quality > best.quality)) best = surface;
     }
     if (!best) return null;
-    const { imageIndex, positions, uv, triangleCount } = best;
-    return { imageIndex, positions, uv, triangleCount };
+    const { imageIndex, positions, uv, triangleCount, diagnostics } = best;
+    return { imageIndex, positions, uv, triangleCount, diagnostics };
   };
 })();

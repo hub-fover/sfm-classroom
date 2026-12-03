@@ -7,14 +7,16 @@
   <meta name="description" content="用手机拍摄多视角照片，在浏览器中生成稀疏点云与纹理表面。">
   <title>SfM 实拍实验室</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='13' fill='%232858df'/%3E%3Cpath d='m24 10 12 7v14l-12 7-12-7V17zm0 14 12-7m-12 7-12-7m12 7v14' stroke='white' fill='none' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./style.css?v=5">
+  <link rel="stylesheet" href="./style.css?v=6">
   <script defer src="./surface-renderer.js"></script>
   <script defer src="./viewer.js?v=5"></script>
   <script defer src="./capture-plan.js"></script>
   <script defer src="./matches.js"></script>
+  <script defer src="./features.js"></script>
   <script defer src="./vendor/delaunator-5.0.1.js"></script>
-  <script defer src="./surface.js"></script>
-  <script defer src="./app.js?v=5"></script>
+  <script defer src="./surface.js?v=6"></script>
+  <script defer src="./process.js"></script>
+  <script defer src="./app.js?v=6"></script>
 </head>
 <body>
   <header class="site-header">
@@ -98,6 +100,7 @@
             <button class="view-mode" id="view-surface" type="button" aria-pressed="false" aria-controls="point-canvas" disabled>纹理渲染</button>
           </div>
           <span id="render-status" role="status" hidden></span>
+          <a class="process-jump" href="#process">查看处理过程</a>
         </div>
         <div class="viewport" id="viewport">
           <canvas id="point-canvas" tabindex="0" aria-label="三维重建视图。拖动旋转，滚轮或双指缩放，方向键旋转。"></canvas>
@@ -134,6 +137,35 @@
         </div>
       </section>
     </div>
+
+    <section class="process-section" id="process" aria-labelledby="process-heading">
+      <div class="section-heading process-heading">
+        <div>
+          <h2 id="process-heading">处理中间过程</h2>
+          <p>选择一个步骤，查看本次重建的真实计算结果。</p>
+        </div>
+        <span class="process-state" id="process-state" role="status">等待重建</span>
+      </div>
+      <div class="process-tabs" role="tablist" aria-label="重建步骤">
+        <button id="process-tab-features" class="process-tab" type="button" role="tab" data-stage="features" aria-selected="true" aria-controls="process-panel"><strong>特征提取</strong><span data-stage-value>等待开始</span></button>
+        <button id="process-tab-matching" class="process-tab" type="button" role="tab" data-stage="matching" aria-selected="false" aria-controls="process-panel" tabindex="-1"><strong>照片匹配</strong><span data-stage-value>等待开始</span></button>
+        <button id="process-tab-poses" class="process-tab" type="button" role="tab" data-stage="poses" aria-selected="false" aria-controls="process-panel" tabindex="-1"><strong>相机定位</strong><span data-stage-value>等待开始</span></button>
+        <button id="process-tab-triangulation" class="process-tab" type="button" role="tab" data-stage="triangulation" aria-selected="false" aria-controls="process-panel" tabindex="-1"><strong>三角测量</strong><span data-stage-value>等待开始</span></button>
+        <button id="process-tab-surface" class="process-tab" type="button" role="tab" data-stage="surface" aria-selected="false" aria-controls="process-panel" tabindex="-1"><strong>纹理渲染</strong><span data-stage-value>等待开始</span></button>
+      </div>
+      <article class="process-panel" id="process-panel" role="tabpanel" aria-labelledby="process-tab-features" tabindex="0">
+        <header class="process-panel-header">
+          <div><h3 id="process-title">特征提取</h3><p id="process-description">使用 AKAZE 找出照片里的角点与局部纹理，为每个特征计算描述子。</p></div>
+          <button class="button button-secondary" id="export-process" type="button" hidden>下载过程 JSON</button>
+        </header>
+        <p class="process-empty" id="process-detail-note">开始重建后，这里会显示每张照片的特征点和处理尺寸。</p>
+        <dl class="process-metrics" id="process-metrics" hidden></dl>
+        <div class="process-table-wrap" id="process-table-wrap" hidden>
+          <table class="process-table" aria-labelledby="process-title"><thead><tr id="process-table-head"></tr></thead><tbody id="process-table-body"></tbody></table>
+        </div>
+        <button id="process-show-matches" class="text-button process-matches" type="button" hidden>查看实际匹配连线</button>
+      </article>
+    </section>
 
     <section class="case-section" id="sample-case" aria-labelledby="case-heading">
       <div class="section-heading">
@@ -174,7 +206,6 @@
             </div>
             <figcaption>
               <strong>纹理渲染</strong><span id="case-surface-caption"></span>
-              <button class="text-button run-surface-case" id="run-surface-case" type="button" disabled>运行并查看渲染</button>
             </figcaption>
           </figure>
         </div>
@@ -224,7 +255,7 @@
         <summary>为什么几张照片能恢复三维结构？</summary>
         <p>SfM（运动恢复结构）先提取容易辨认的局部特征，在两张照片间建立对应，再用几何约束筛除不一致的匹配。根据相机位置和方向，每对匹配点对应空间里的两条观测射线，算法据此估计三维点的位置。</p>
         <p>浏览器实验会从一对有足够匹配的图像开始，逐步加入其他能定位的视角。输出是彩色稀疏点云，坐标采用相对比例。<a href="https://colmap.github.io/tutorial.html" target="_blank" rel="noopener noreferrer">COLMAP 的 SfM 流程</a></p>
-        <p>纹理视图把局部相邻的重建点连接成三角面，再把已定位照片投影到面片上。这一步让原始纹理随视角变化而显示，孔洞反映了输入照片和稀疏几何的覆盖情况。</p>
+        <p>纹理视图把局部相邻的重建点连接成三角面，再选择一张已定位的参考照片贴图。旋转视角时可以观察面片的起伏和缺口。</p>
       </details>
     </section>
 
@@ -255,6 +286,15 @@
     <canvas id="match-canvas" role="img" aria-label="两张原始照片及其匹配连线" hidden></canvas>
     <p class="match-detail" id="match-detail" role="status"></p>
     <div class="dialog-actions"><button class="button button-secondary" type="button" id="download-matches" disabled>下载匹配图</button></div>
+  </dialog>
+  <dialog id="feature-dialog" class="camera-dialog match-dialog" aria-labelledby="feature-heading">
+    <div class="dialog-header">
+      <div><h2 id="feature-heading">照片中的特征点</h2><p id="feature-view"></p></div>
+      <button class="viewer-button close-button" type="button" id="close-features" aria-label="关闭特征点预览">×</button>
+    </div>
+    <canvas id="feature-canvas" role="img" aria-label="原始输入照片叠加实际提取的特征点" hidden></canvas>
+    <p class="match-detail" id="feature-detail" role="status"></p>
+    <div class="dialog-actions"><button class="button button-secondary" type="button" id="download-features" disabled>下载特征点图</button></div>
   </dialog>
 </body>
 </html>

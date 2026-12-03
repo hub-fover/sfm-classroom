@@ -110,6 +110,7 @@ h1 > span { color: var(--accent); }
 .view-mode[aria-pressed='true'], .view-mode:not(:disabled):hover { color: #f1f5ff; background: #273b60; border-color: #3b5682; }
 .view-mode:disabled { color: #8799b8; }
 #render-status { color: #c3cfe5; font-size: .85rem; line-height: 1.5; }
+.process-jump { display: inline-flex; align-items: center; min-height: 42px; margin-left: auto; color: #c7d8ff; font-size: .875rem; font-weight: 710; }
 .viewport { position: relative; min-height: 340px; height: clamp(340px, 35vw, 420px); background: var(--viewer); border-block: 1px solid #26334b; overflow: hidden; }
 #point-canvas { width: 100%; height: 100%; display: block; }
 #point-canvas:focus-visible { outline-offset: -3px; }
@@ -142,6 +143,36 @@ progress::-moz-progress-bar { background: #729cfe; }
 .result-analysis button { flex: none; }
 .surface-limit { margin-top: 3px; color: #a8b8d3; }
 
+.process-section { margin-top: 38px; scroll-margin-top: 20px; }
+.process-heading p { color: var(--muted); margin-top: 4px; line-height: 1.55; }
+.process-state { padding: 6px 10px; background: #e8eef8; border-radius: 8px; color: #455d83; font-size: .875rem; font-weight: 680; }
+.process-state[data-state='running'], .process-state[data-state='rendering'] { color: #214bad; background: #e5eeff; }
+.process-state[data-state='done'] { color: #176453; background: #e3f5ee; }
+.process-state[data-state='failed'], .process-state[data-state='limited'] { color: #805017; background: #fff0d8; }
+.process-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.process-tab { display: grid; justify-items: start; min-height: 66px; gap: 4px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); text-align: left; }
+.process-tab strong { font-size: .94rem; }
+.process-tab span { color: var(--muted); font-size: .8rem; font-variant-numeric: tabular-nums; line-height: 1.35; }
+.process-tab[aria-selected='true'] { border-color: #adbfed; background: #eaf1ff; color: var(--accent-dark); }
+.process-tab[data-running='true'] span { color: var(--accent-dark); font-weight: 700; }
+.process-panel { padding: 19px; background: var(--surface); border: 1px solid var(--line); border-radius: 15px; }
+.process-panel-header { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; }
+.process-panel-header > div { flex: 1 1 360px; }
+.process-panel h3 { font-size: 1.16rem; }
+.process-panel p { margin-top: 5px; color: var(--muted); line-height: 1.55; }
+.process-panel .process-empty { margin-top: 11px; padding: 8px 10px; border-radius: 7px; background: #f4f7fb; font-size: .9rem; }
+.process-metrics { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.process-metrics > div { min-width: 110px; padding: 8px 11px; border: 1px solid #e4eaf4; border-radius: 8px; background: #f5f8fd; }
+.process-metrics dt { color: var(--muted); font-size: .815rem; }
+.process-metrics dd { margin: 3px 0 0; color: var(--ink); font-weight: 730; font-variant-numeric: tabular-nums; }
+.process-table-wrap { max-height: 306px; margin-top: 13px; overflow: auto; border: 1px solid var(--line); border-radius: 9px; }
+.process-table { border-collapse: collapse; width: 100%; text-align: left; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.process-table th, .process-table td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #e9eef7; white-space: nowrap; }
+.process-table th { position: sticky; top: 0; background: #f2f6fc; color: #38517c; }
+.process-table tr:last-child td { border-bottom: 0; }
+.process-table .text-button { min-height: 32px; }
+.process-matches { margin: 6px 0 0 -8px; }
+
 .case-section { margin-top: 38px; scroll-margin-top: 20px; }
 .section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 9px 16px; margin-bottom: 15px; }
 .section-heading h2, .guide h2 { font-size: clamp(1.4rem, 2.4vw, 1.8rem); letter-spacing: -.04em; }
@@ -169,7 +200,6 @@ progress::-moz-progress-bar { background: #729cfe; }
 .case-preview img { object-fit: contain; }
 .case-figure figcaption { display: grid; gap: 4px; margin-top: 9px; }
 .case-figure figcaption a { width: fit-content; min-height: 36px; display: inline-flex; align-items: center; font-size: .875rem; }
-.run-surface-case { justify-self: start; margin-inline-start: -8px; }
 .case-figure figcaption span, .case-credit { color: var(--muted); font-size: .875rem; line-height: 1.5; }
 .case-credit { margin-top: 16px; }
 .case-observation { display: flex; align-items: baseline; gap: 9px; margin-top: 17px; padding: 11px 13px; background: #f2f6fd; border-radius: 9px; line-height: 1.55; }
@@ -232,7 +262,7 @@ progress::-moz-progress-bar { background: #729cfe; }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
 .dialog-actions .button-primary { min-width: 95px; }
 .match-dialog { width: min(calc(100% - 26px), 840px); }
-#match-canvas { display: block; width: 100%; height: auto; border-radius: 10px; background: var(--viewer); }
+#match-canvas, #feature-canvas { display: block; width: 100%; height: auto; border-radius: 10px; background: var(--viewer); }
 .match-detail { margin-top: 10px; color: var(--muted); font-size: .92rem; line-height: 1.6; }
 
 @media (max-width: 850px) {
@@ -250,6 +280,9 @@ progress::-moz-progress-bar { background: #729cfe; }
   .header-inner { min-height: 61px; }
   .intro { grid-template-columns: 1fr; justify-items: start; gap: 16px; padding: 29px 0 20px; }
   .workbench { grid-template-columns: 1fr; }
+  .process-section { margin-top: 26px; }
+  .process-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .process-panel { padding: 14px; }
   .case-section { margin-top: 26px; }
   .case-panel { padding: 15px; }
   .case-header { align-items: start; flex-direction: column; gap: 10px; }
@@ -277,6 +310,7 @@ progress::-moz-progress-bar { background: #729cfe; }
   nav a { padding: 7px 5px; font-size: .8rem; }
   .result-footer { flex-wrap: wrap; }
   .result-options { gap: 5px; }
+  .process-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #surface-info { flex-wrap: wrap; }
 }
 

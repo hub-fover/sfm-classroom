@@ -14,10 +14,17 @@ const takePhoto = get('take-photo');
 const runButton = get('reconstruct');
 const sampleButton = get('load-sample');
 const caseButton = get('run-sample-case');
-const caseSurfaceButton = get('run-surface-case');
 const resultPanel = get('result-panel');
 const matchDialog = get('match-dialog');
+const featureDialog = get('feature-dialog');
 const viewer = new CloudViewer(get('point-canvas'));
+const processReport = new SfMProcessReport(get('process'), {
+  onFeature: inspectFeatures,
+  onMatches: inspectMatches,
+  onDownload: (data) => {
+    downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), 'sfm-processing-report.json');
+  },
+});
 const capturePlan = new CapturePlan(get('capture-plan-canvas'));
 const caseTabs = Array.from(document.querySelectorAll('.case-tabs [role="tab"]'));
 const caseSources = {
@@ -42,6 +49,7 @@ let currentRun = null;
 let currentResult = null;
 let surfaceResult = null;
 let matchRequest = 0;
+let featureRequest = 0;
 
 function setMessage(message, kind = '') {
   const element = get('capture-message');
@@ -54,10 +62,11 @@ function setScene(label, state = '') {
   get('scene-state-label').textContent = label;
 }
 
-function resetScene() {
+function resetScene(keepProcess = false) {
   currentResult = null;
   surfaceResult = null;
   viewer.clear();
+  if (!keepProcess) processReport.reset();
   updateViewSwitch('points');
   setRenderStatus('');
   get('view-surface').disabled = true;
@@ -88,7 +97,6 @@ function refreshControls() {
   runButton.disabled = busy || photos.length < minimumPhotos;
   sampleButton.disabled = busy || !sampleReady;
   caseButton.disabled = busy || !sampleReady;
-  caseSurfaceButton.disabled = busy || !sampleReady;
   for (const tab of caseTabs) tab.disabled = loadingPhotos || !caseCatalog.has(tab.dataset.case);
   for (const button of get('photo-list').querySelectorAll('button')) button.disabled = busy;
   takePhoto.disabled = !video.videoWidth || !cameraStream || takingPhoto || full;
@@ -374,7 +382,7 @@ function setCaseStatus(message) {
   status.hidden = !message;
 }
 
-async function runSampleCase(view = 'points') {
+async function runSampleCase() {
   if (photos.some((photo) => !photo.sampleId)) {
     setCaseStatus('实验区已有你添加的照片。请完成当前实验，或清空后再次运行示例。');
     return;
@@ -386,7 +394,7 @@ async function runSampleCase(view = 'points') {
   }
   setCaseStatus('');
   if (!matchMedia('(max-width: 690px)').matches) resultPanel.scrollIntoView({ block: 'start' });
-  await reconstruct(view);
+  await reconstruct();
 }
 
 function stopCamera() {
@@ -478,6 +486,7 @@ function showError(run, message) {
   get('empty-title').textContent = '暂时无法重建';
   get('empty-copy').textContent = '补拍重叠更多、清晰且有位移的照片后重试';
   setMessage(message, 'error');
+  processReport.stop('failed', message);
 }
 
 function updateViewSwitch(mode) {
@@ -511,22 +520,30 @@ async function selectResultView(mode) {
   if (state.generating) return;
   state.generating = true;
   state.ready = false;
+  processReport.startSurface();
+  let surface = null;
   try {
     await new Promise((resolve) => setTimeout(resolve, 0));
     if (surfaceResult !== state) return;
-    const surface = buildTexturedSurface(currentResult, state.frames);
+    surface = buildTexturedSurface(currentResult, state.frames);
     if (!surface) {
-      if (state.requestedView === 'surface') setRenderStatus('可连接的点太少。试着补拍几张重叠更多的照片。');
+      const message = '可连接的点太少。试着补拍几张重叠更多的照片。';
+      processReport.finishSurface(null, message);
+      if (state.requestedView === 'surface') setRenderStatus(message);
       return;
     }
     const image = photos[surface.imageIndex]?.blob;
     const uploaded = image && await viewer.setSurface(surface, image);
     if (surfaceResult !== state) return;
     if (!uploaded) {
-      if (state.requestedView === 'surface') setRenderStatus('当前设备暂无法显示纹理，已保留点云视图。');
+      const message = '当前设备暂无法显示纹理，已保留点云视图。';
+      processReport.finishSurface(surface, message);
+      if (state.requestedView === 'surface') setRenderStatus(message);
       return;
     }
     state.ready = true;
+    state.geometry = surface;
+    processReport.finishSurface(surface);
     get('surface-summary').textContent = `${numberFormat.format(surface.triangleCount)} 个三角面片，纹理来自视角 ${surface.imageIndex + 1}。`;
     if (state.requestedView === 'surface') {
       if (viewer.setMode('surface')) {
@@ -534,11 +551,17 @@ async function selectResultView(mode) {
         setRenderStatus('');
       } else {
         state.ready = false;
-        setRenderStatus('纹理视图暂时不可用，可以继续查看点云。');
+        const message = '纹理视图暂时不可用，可以继续查看点云。';
+        processReport.finishSurface(surface, message);
+        setRenderStatus(message);
       }
     }
   } catch {
-    if (surfaceResult === state && state.requestedView === 'surface') setRenderStatus('纹理渲染暂不可用，点云可以继续查看。');
+    if (surfaceResult === state) {
+      const message = '纹理渲染暂不可用，点云可以继续查看。';
+      processReport.finishSurface(surface, message);
+      if (state.requestedView === 'surface') setRenderStatus(message);
+    }
   } finally {
     state.generating = false;
   }
@@ -551,6 +574,7 @@ function showResult(run, result) {
   }
   if (!finishRun(run)) return;
   currentResult = result;
+  processReport.finishSparse(result, run.knownFocal);
   surfaceResult = { frames: run.frames, requestedView: 'points', ready: false, generating: false };
   viewer.setResult(result, run.sampleView);
   viewer.setCamerasVisible(get('show-cameras').checked);
@@ -576,11 +600,15 @@ function showResult(run, result) {
   setScene(partial ? '部分完成' : '重建完成', 'done');
   setMessage(`重建完成，已定位 ${result.cameras.length} 张照片。`);
   if (matchMedia('(max-width: 690px)').matches) resultPanel.scrollIntoView({ block: 'start' });
-  if (run.view === 'surface') selectResultView('surface');
+  selectResultView('surface');
 }
 
 function onWorkerMessage(run, { data }) {
   if (currentRun !== run) return;
+  if (data.type === 'trace') {
+    processReport.record(data.stage, data.entry);
+    return;
+  }
   if (data.type === 'result') {
     showResult(run, data);
     return;
@@ -590,23 +618,19 @@ function onWorkerMessage(run, { data }) {
     return;
   }
   if (data.type !== 'progress') return;
-  const stages = {
-    features: ['提取特征', 9, 36, '在每张照片中寻找可重复识别的角点与纹理'],
-    matching: ['匹配照片', 36, 68, '建立不同视角之间的二维对应关系'],
-    poses: ['估计相机位置', 68, 91, '根据匹配点推断拍摄视角'],
-    triangulation: ['三角测量', 91, 99, '计算稀疏点的三维坐标'],
-  };
-  const [label, start, end, description] = stages[data.stage] ?? stages.poses;
+  const stages = { features: '提取特征', matching: '匹配照片', poses: '估计相机位置', triangulation: '三角测量' };
   const ratio = Math.max(0, Math.min(1, Number(data.ratio) || 0));
-  const percent = Math.max(get('progress-meter').value, Math.round(start + (end - start) * ratio));
-  setProgress(label, percent, description);
+  const percent = Math.max(get('progress-meter').value, Math.round(8 + 92 * ratio));
+  processReport.advance(data.stage);
+  setProgress(stages[data.stage] ?? '处理中', percent, data.message || '正在重建');
 }
 
-async function reconstruct(view = 'points') {
+async function reconstruct() {
   if (currentRun || loadingPhotos || photos.length < minimumPhotos) return;
   resetScene();
-  const run = { worker: null, view };
+  const run = { worker: null };
   currentRun = run;
+  processReport.start(photos);
   refreshControls();
   get('viewer-empty').hidden = true;
   get('progress-overlay').hidden = false;
@@ -625,7 +649,7 @@ async function reconstruct(view = 'points') {
       images.push(image);
       setProgress('准备照片', Math.round(8 * images.length / photos.length), `已读取 ${images.length}/${photos.length} 张`);
     }
-    const worker = new Worker('./sfm-worker.js');
+    const worker = new Worker('./sfm-worker.js?v=6');
     run.worker = worker;
     worker.addEventListener('message', (event) => onWorkerMessage(run, event));
     worker.addEventListener('error', () => showError(run, '浏览器未能运行重建模块。请刷新页面后重试。'));
@@ -634,11 +658,38 @@ async function reconstruct(view = 'points') {
     const sample = caseCatalog.get(sampleId);
     const sameCase = sample && photos.every((photo) => photo.sampleId === sampleId);
     const options = sameCase ? { focal: sample.focalRatio } : {};
+    run.knownFocal = Number.isFinite(options.focal);
     if (sameCase && photos.length === sample.images.length) run.sampleView = sample.reconstruction.view;
     run.frames = images.map(({ width, height }) => ({ width, height }));
     worker.postMessage({ type: 'reconstruct', images, options }, images.map((image) => image.data.buffer));
   } catch {
     showError(run, '无法读取照片或启动重建。请重试，或减少照片数量。');
+  }
+}
+
+async function inspectFeatures(index) {
+  const entry = processReport.getFeature(index);
+  const photo = photos[index];
+  if (!entry || !photo || featureDialog.open) return;
+  const canvas = get('feature-canvas');
+  const detail = get('feature-detail');
+  const download = get('download-features');
+  const request = ++featureRequest;
+  canvas.hidden = true;
+  download.disabled = true;
+  get('feature-view').textContent = `视角 ${index + 1} · ${photo.name} · ${entry.width} × ${entry.height}`;
+  detail.textContent = '正在绘制特征点…';
+  featureDialog.showModal();
+  try {
+    const { shown } = await renderFeaturePreview(canvas, {
+      photo: photo.blob, points: entry.keypoints, width: entry.width, height: entry.height,
+    });
+    if (request !== featureRequest || !featureDialog.open) return;
+    canvas.hidden = false;
+    download.disabled = false;
+    detail.textContent = `图中标出 ${numberFormat.format(shown)} 个位置。本张照片共检测到 ${numberFormat.format(entry.count)} 个特征。`;
+  } catch {
+    if (request === featureRequest && featureDialog.open) detail.textContent = '无法绘制特征点。请关闭预览后重试。';
   }
 }
 
@@ -715,7 +766,6 @@ get('clear-photos').addEventListener('click', () => {
 });
 sampleButton.addEventListener('click', () => loadSample(caseCatalog.get(selectedCase)));
 caseButton.addEventListener('click', () => runSampleCase());
-caseSurfaceButton.addEventListener('click', () => runSampleCase('surface'));
 for (const tab of caseTabs) {
   tab.addEventListener('click', () => selectCase(tab.dataset.case, true));
   tab.addEventListener('keydown', (event) => {
@@ -759,7 +809,8 @@ runButton.addEventListener('click', () => reconstruct());
 get('cancel-run').addEventListener('click', () => {
   if (!currentRun) return;
   finishRun(currentRun);
-  resetScene();
+  resetScene(true);
+  processReport.stop('canceled', '重建已停止，仍可查看已经计算的步骤。');
   setMessage('已停止重建。照片仍可用于再次运行。');
   runButton.focus();
 });
@@ -773,6 +824,7 @@ get('view-surface').addEventListener('click', () => selectResultView('surface'))
 get('point-canvas').addEventListener('surfacelost', () => {
   if (!surfaceResult) return;
   surfaceResult.ready = false;
+  processReport.finishSurface(surfaceResult.geometry, '图形上下文已中断，可重新尝试生成纹理视图。');
   updateViewSwitch('points');
   if (surfaceResult.requestedView === 'surface') setRenderStatus('纹理视图已暂停。可点击「纹理渲染」重试。');
 });
@@ -784,6 +836,11 @@ get('close-matches').addEventListener('click', () => matchDialog.close());
 matchDialog.addEventListener('close', () => { matchRequest++; });
 get('download-matches').addEventListener('click', () => {
   get('match-canvas').toBlob((blob) => { if (blob) downloadBlob(blob, 'sfm-photo-matches.png'); }, 'image/png');
+});
+get('close-features').addEventListener('click', () => featureDialog.close());
+featureDialog.addEventListener('close', () => { featureRequest++; });
+get('download-features').addEventListener('click', () => {
+  get('feature-canvas').toBlob((blob) => { if (blob) downloadBlob(blob, 'sfm-photo-features.png'); }, 'image/png');
 });
 
 resetScene();

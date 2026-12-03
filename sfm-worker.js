@@ -74,13 +74,14 @@ function extractFeatures(cv, image, detector) {
     const points = [];
     const size = Math.max(image.width, image.height);
     for (let index = 0; index < keypoints.size(); index += 1) {
-      const { x, y } = keypoints.get(index).pt;
+      const { pt: { x, y }, response } = keypoints.get(index);
       const offset = (Math.round(y) * image.width + Math.round(x)) * 4;
       points.push({
         x,
         y,
         u: (x - (image.width - 1) / 2) / size,
         v: (y - (image.height - 1) / 2) / size,
+        response,
         color: [image.data[offset], image.data[offset + 1], image.data[offset + 2]],
       });
     }
@@ -94,6 +95,29 @@ function extractFeatures(cv, image, detector) {
     mask.delete();
     keypoints.delete();
   }
+}
+
+function summarizeFeatures(frame) {
+  const limit = 120;
+  const { width, height, points } = frame;
+  const columns = Math.max(2, Math.min(24, Math.round(Math.sqrt(limit * width / height))));
+  const rows = Math.max(2, Math.ceil(limit / columns));
+  const bins = Array.from({ length: columns * rows }, () => []);
+  for (const point of points) {
+    if (!(point.x >= 0 && point.x < width && point.y >= 0 && point.y < height)) continue;
+    const column = Math.floor(point.x / width * columns);
+    const row = Math.floor(point.y / height * rows);
+    bins[row * columns + column].push(point);
+  }
+  for (const bin of bins) bin.sort((a, b) => b.response - a.response);
+  const keypoints = [];
+  for (let depth = 0; keypoints.length < limit; depth += 1) {
+    const layer = bins.flatMap((bin) => bin[depth] ?? []);
+    if (!layer.length) break;
+    layer.sort((a, b) => b.response - a.response);
+    for (const { x, y } of layer.slice(0, limit - keypoints.length)) keypoints.push([x, y]);
+  }
+  return { width, height, count: points.length, keypoints };
 }
 
 function nearestNeighbors(cv, matcher, from, to) {
@@ -459,7 +483,9 @@ function chooseSeed(cv, frames, pairs, focalHint, progress) {
         const focalPrior = Math.exp(-0.4 * Math.abs(Math.log(focal / 0.78)));
         const score = points.length * Math.min(1, parallax / 0.055) *
           essential.singularRatio * focalPrior / (1 + 0.08 * error);
-        if (!best || score > best.score) best = { pair, pose1, pose2, points, focal, score };
+        if (!best || score > best.score) {
+          best = { pair, pose1, pose2, points, focal, score, epipolarInliers: epipolar.matches.length };
+        }
       }
     }
   }
@@ -528,7 +554,7 @@ function solveCamera(cv, frame, correspondences, focal) {
     const pose = camera(Array.from(rotation.data64F), Array.from(tvec.data64F), focal, frame);
     const consistent = correspondences.filter(({ landmark, feature }) =>
       reprojectionError(pose, frame.points[feature], landmark.xyz) < 5.4);
-    return consistent.length >= 12 ? { pose, consistent } : null;
+    return consistent.length >= 12 ? { pose, consistent, ransacInliers: inliers.rows } : null;
   } finally {
     intrinsics.delete();
     imagePoints.delete();
@@ -595,9 +621,13 @@ function refineLandmark(cv, landmark, frames, poses) {
   }
 }
 
-function buildResult(cv, frames, poses, landmarks, seed) {
+function buildResult(cv, frames, poses, landmarks, seed, diagnostics) {
+  let multiViewTracks = 0;
+  let refinedTracks = 0;
   const candidates = landmarks.map((landmark) => {
     const xyz = refineLandmark(cv, landmark, frames, poses);
+    if (landmark.observations.size >= 3) multiViewTracks += 1;
+    if (xyz !== landmark.xyz) refinedTracks += 1;
     const [frame, feature] = landmark.observations.entries().next().value;
     const [r, g, b] = frames[frame].points[feature].color;
     return { x: xyz[0], y: xyz[1], z: xyz[2], r, g, b };
@@ -629,23 +659,43 @@ function buildResult(cv, frames, poses, landmarks, seed) {
       focalFactor: seed.focal,
     },
     matchPreview: { indices: [i, j], matches: previewMatches },
+    diagnostics: {
+      ...diagnostics,
+      triangulation: {
+        initial: seed.points.length,
+        candidates: landmarks.length,
+        points: points.length,
+        rejected: landmarks.length - points.length,
+        registered: cameras.length,
+        multiViewTracks,
+        refinedTracks,
+      },
+    },
   };
 }
 
-function reconstruct(cv, images, options, progress) {
+function reconstruct(cv, images, options, progress, trace = () => {}) {
   if (images.length < 2) throw new Error("请先添加两张从不同位置拍摄的照片。");
   const frames = [];
+  const diagnostics = { features: [], matching: [], poses: [] };
+  const record = (stage, entry) => {
+    diagnostics[stage].push(entry);
+    trace(stage, entry);
+  };
   const detector = new cv.AKAZE();
   detector.setThreshold(0.00045);
   const matcher = new cv.BFMatcher(cv.NORM_HAMMING, false);
   try {
     images.forEach((image, index) => {
-      frames.push(extractFeatures(cv, image, detector));
+      const frame = extractFeatures(cv, image, detector);
+      frames.push(frame);
+      record("features", { imageIndex: index, ...summarizeFeatures(frame) });
       progress("features", (index + 1) / images.length * 0.24, `正在提取照片特征 ${index + 1} / ${images.length}`);
     });
     const pairs = pairsFor(frames.length);
     pairs.forEach((pair, index) => {
       pair.matches = matchPair(cv, matcher, frames[pair.i], frames[pair.j]);
+      record("matching", { leftIndex: pair.i, rightIndex: pair.j, count: pair.matches.length });
       progress("matching", 0.24 + (index + 1) / pairs.length * 0.26, `正在匹配照片 ${index + 1} / ${pairs.length}`);
     });
     const usefulPairs = pairs.filter((pair) => pair.matches.length >= 12);
@@ -655,6 +705,14 @@ function reconstruct(cv, images, options, progress) {
     const poses = frames.map(() => null);
     poses[seed.pair.i] = seed.pose1;
     poses[seed.pair.j] = seed.pose2;
+    record("poses", {
+      kind: "seed",
+      indices: [seed.pair.i, seed.pair.j],
+      matches: seed.pair.matches.length,
+      epipolarInliers: seed.epipolarInliers,
+      inliers: seed.points.length,
+      focalFactor: seed.focal,
+    });
     const landmarks = [];
     for (const { xyz, match } of seed.points) {
       addLandmark(landmarks, frames, xyz, seed.pair.i, seed.pair.j, match.a, match.b);
@@ -671,6 +729,14 @@ function reconstruct(cv, images, options, progress) {
         poses[index] = solved.pose;
         for (const { landmark, feature } of solved.consistent) addObservation(landmark, frames, index, feature);
         densifyFromFrame(usefulPairs, frames, poses, landmarks, index);
+        record("poses", {
+          kind: "registered",
+          imageIndex: index,
+          order: registered + 1,
+          correspondences: observations.length,
+          ransacInliers: solved.ransacInliers,
+          inliers: solved.consistent.length,
+        });
         progress("poses", 0.64 + (registered + 1) / frames.length * 0.22,
           `已定位 ${registered + 1} / ${frames.length} 张照片`);
         added = true;
@@ -679,7 +745,8 @@ function reconstruct(cv, images, options, progress) {
       if (!added) break;
     }
     progress("triangulation", 0.91, "正在生成彩色三维点云");
-    const result = buildResult(cv, frames, poses, landmarks, seed);
+    const result = buildResult(cv, frames, poses, landmarks, seed, diagnostics);
+    trace("triangulation", result.diagnostics.triangulation);
     progress("triangulation", 1, "三维点云已生成");
     return result;
   } finally {
@@ -694,10 +761,11 @@ self.addEventListener("message", async ({ data }) => {
   const progress = (stage, ratio, message) => {
     if (stages.includes(stage)) self.postMessage({ type: "progress", stage, ratio, message });
   };
+  const trace = (stage, entry) => self.postMessage({ type: "trace", stage, entry });
   try {
     progress("features", 0, "正在加载浏览器计算引擎");
     const { cv } = await loadRuntime();
-    self.postMessage(reconstruct(cv, data.images, data.options ?? {}, progress));
+    self.postMessage(reconstruct(cv, data.images, data.options ?? {}, progress, trace));
   } catch (error) {
     console.error(error);
     const message = error instanceof Error && /[\u4e00-\u9fff]/.test(error.message)

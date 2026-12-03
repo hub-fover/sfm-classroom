@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f7fb">
+  <meta name="description" content="用手机拍摄同一物体的多视角照片，在浏览器中完成运动恢复结构实验。">
+  <title>SfM 实拍实验室</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='13' fill='%232858df'/%3E%3Cpath d='m24 10 12 7v14l-12 7-12-7V17zm0 14 12-7m-12 7-12-7m12 7v14' stroke='white' fill='none' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./viewer.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#experiment" aria-label="SfM 实拍实验室首页">
+        <span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12 4 7.5M12 12v9"/></svg></span>
+        <span class="brand-name">SfM <span>实拍实验室</span></span>
+      </a>
+      <nav aria-label="页面导航">
+        <a href="#experiment" class="nav-current">实拍实验</a>
+        <a href="#guide">拍摄指南</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container" id="experiment">
+    <section class="intro" aria-labelledby="main-title">
+      <p class="eyebrow"><span></span>计算机视觉 · STRUCTURE FROM MOTION</p>
+      <h1 id="main-title">从照片到<span>三维点云</span></h1>
+      <p class="intro-copy">用手机绕着同一物体拍几张照片，观察不同视角如何共同恢复空间结构。</p>
+    </section>
+
+    <div class="workbench">
+      <section class="capture-panel panel" aria-labelledby="capture-heading">
+        <header class="panel-header capture-header">
+          <div>
+            <h2 id="capture-heading">采集照片</h2>
+            <p>建议同一镜头、同一方向拍 6–12 张</p>
+          </div>
+          <span class="count-pill" id="photo-count" aria-label="已添加照片">0 张</span>
+        </header>
+        <div class="capture-zone" id="capture-zone">
+          <span class="capture-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h3l2-2h6l2 2h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.5"/></svg></span>
+          <strong>添加多视角照片</strong>
+          <div class="capture-actions">
+            <button class="button button-primary" id="open-camera" type="button">打开相机</button>
+            <button class="button button-secondary" id="open-files" type="button">导入照片</button>
+          </div>
+          <input type="file" id="photo-files" accept="image/*" multiple hidden>
+          <input type="file" id="native-camera" accept="image/*" capture="environment" hidden>
+        </div>
+
+        <div id="image-section" class="image-section" hidden>
+          <div class="image-header"><span>已添加照片</span><button id="clear-photos" type="button" class="text-button">清空</button></div>
+          <ol class="photo-grid" id="photo-list" aria-label="已添加的照片"></ol>
+        </div>
+
+        <div class="sample-card">
+          <div class="sample-thumb" aria-hidden="true"><img id="sample-cover" alt="" hidden><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="m4 15 4-4 4 4 3-3 5 5"/><circle cx="14.5" cy="8.5" r="1"/></svg></div>
+          <div class="sample-text"><strong>实拍示例</strong><span id="sample-description">体验一组多视角照片</span></div>
+          <button class="text-button sample-button" type="button" id="load-sample">加载</button>
+        </div>
+        <p class="sample-attribution" id="sample-attribution" hidden>示例来源 <a id="sample-source" target="_blank" rel="noopener noreferrer"></a><span id="sample-credit"></span></p>
+
+        <div class="run-area">
+          <button class="button button-primary run-button" id="reconstruct" type="button" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12 4 7.5M12 12v9"/></svg><span>开始重建</span></button>
+          <button class="button button-secondary run-button" type="button" id="cancel-run" hidden>停止重建</button>
+          <p id="capture-message" class="capture-message" role="status" aria-live="polite">至少添加 3 张照片。照片仅在当前设备处理。</p>
+        </div>
+      </section>
+
+      <section class="result-panel" id="result-panel" aria-labelledby="result-heading">
+        <header class="panel-header result-header">
+          <div class="result-title"><span class="result-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4"/><circle cx="12" cy="12" r="2.5"/><path d="M7 8h.01M17 10h.01M8 17h.01M16 17h.01"/></svg></span><div><h2 id="result-heading">三维点云</h2><p>稀疏重建视图</p></div></div>
+          <span class="scene-state" id="scene-state"><span aria-hidden="true"></span><span id="scene-state-label">等待照片</span></span>
+        </header>
+        <div class="viewport" id="viewport">
+          <canvas id="point-canvas" tabindex="0" aria-label="三维点云视图。拖动旋转，滚轮或双指缩放，方向键旋转。"></canvas>
+          <div class="viewer-controls" id="viewer-controls" hidden>
+            <button type="button" class="viewer-button" id="zoom-in" aria-label="放大" title="放大">+</button>
+            <button type="button" class="viewer-button" id="zoom-out" aria-label="缩小" title="缩小">−</button>
+            <button type="button" class="viewer-button" id="reset-view" aria-label="重置视角" title="重置视角">↺</button>
+          </div>
+          <div class="viewer-empty" id="viewer-empty"><strong id="empty-title">等待重建</strong><span id="empty-copy">添加照片后开始实验，点云将在这里显示</span></div>
+          <div class="progress-overlay" id="progress-overlay" hidden>
+            <div class="progress-caption"><strong id="progress-stage">准备照片</strong><span id="progress-number">0%</span></div>
+            <progress id="progress-meter" max="100" value="0" aria-label="重建进度"></progress>
+            <span id="progress-detail" aria-live="polite">正在读取照片</span>
+          </div>
+        </div>
+        <div class="result-footer">
+          <div class="stat"><strong id="point-count">—</strong><span>三维点</span></div>
+          <div class="stat"><strong id="camera-count">—</strong><span>定位照片</span></div>
+          <div class="result-options">
+            <label class="camera-toggle"><input type="checkbox" id="show-cameras" checked disabled>相机位置</label>
+            <button class="button download-button" id="download-ply" type="button" disabled>导出 PLY</button>
+          </div>
+        </div>
+        <p class="result-detail" id="result-detail" hidden></p>
+      </section>
+    </div>
+
+    <section class="guide" id="guide" aria-labelledby="guide-heading">
+      <h2 id="guide-heading">怎样拍，更容易重建？</h2>
+      <div class="guide-grid">
+        <article class="guide-card"><span class="guide-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h6m-6 4h4"/></svg></span><div><h3>找一个有纹理的物体</h3><p>彩色书盒、积木或印花纸杯都可以。让物体保持静止，避免玻璃、反光表面和大面积纯色。</p></div></article>
+        <article class="guide-card"><span class="guide-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="6" transform="rotate(-35 12 12)"/></svg></span><div><h3>带着手机移动</h3><p>先沿物体前方的小弧线拍摄。每次横移一小步，约换 10–15°，让相邻照片的大部分内容重叠。</p></div></article>
+        <article class="guide-card"><span class="guide-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></span><div><h3>保持清晰和一致</h3><p>使用均匀光线，保持手机方向和焦段一致。用主摄的 1×，移动身体换视角，避免数码变焦。</p></div></article>
+      </div>
+      <details class="principle">
+        <summary>为什么几张照片能恢复三维结构？</summary>
+        <p>SfM（运动恢复结构）先在不同照片中寻找同一个角点或纹理，再根据匹配关系估计相机位置，最后用三角测量把这些特征定位到三维空间。这个实验输出彩色稀疏点云，坐标采用相对比例。</p>
+        <p>课堂对照实验：先用相邻的 3 张运行，再加上几个有重叠的新视角，比较定位照片数与点云覆盖。<a href="https://colmap.github.io/tutorial.html" target="_blank" rel="noopener noreferrer">COLMAP 的 SfM 流程</a></p>
+      </details>
+    </section>
+  </main>
+
+  <dialog id="camera-dialog" class="camera-dialog" aria-labelledby="camera-heading">
+    <div class="dialog-header"><div><h2 id="camera-heading">实拍拍摄</h2><p id="camera-status" role="status">正在启动相机…</p></div><button class="viewer-button close-button" type="button" id="close-camera" aria-label="关闭相机">×</button></div>
+    <div class="camera-preview"><video id="camera-video" autoplay muted playsinline></video><div class="camera-frame" aria-hidden="true"></div></div>
+    <div class="dialog-actions"><button class="button button-secondary" type="button" id="use-native-camera">系统相机</button><button class="button button-primary" type="button" id="take-photo" disabled>拍一张</button><button class="button button-secondary" type="button" id="done-camera">完成</button></div>
+  </dialog>
+</body>
+</html>

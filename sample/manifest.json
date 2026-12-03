@@ -1,0 +1,51 @@
+{
+  "title": "三文鱼餐盘",
+  "source": "Reconstruction Scenes · chili-salmon-bowl",
+  "sourceUrl": "https://huggingface.co/datasets/promc/reconstruction-scenes/tree/main/chili-salmon-bowl/images",
+  "credit": "Charin Rungchaowarat（promc）· CC0 1.0 · 手机实拍，已缩放压缩",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "focalRatio": 1.2054338232664734,
+  "images": [
+    {
+      "src": "./sample/01.jpg",
+      "name": "餐盘 · 视角 01",
+      "originalUrl": "https://huggingface.co/datasets/promc/reconstruction-scenes/blob/main/chili-salmon-bowl/images/IMG_20260201_161446.jpg"
+    },
+    {
+      "src": "./sample/02.jpg",
+      "name": "餐盘 · 视角 02",
+      "originalUrl": "https://huggingface.co/datasets/promc/reconstruction-scenes/blob/main/chili-salmon-bowl/images/IMG_20260201_161448.jpg"
+    },
+    {
+      "src": "./sample/03.jpg",
+      "name": "餐盘 · 视角 03",
+      "originalUrl": "https://huggingface.co/datasets/promc/reconstruction-scenes/blob/main/chili-salmon-bowl/images/IMG_20260201_161450.jpg"
+    },
+    {
+      "src": "./sample/04.jpg",
+      "name": "餐盘 · 视角 04",
+      "originalUrl": "https://huggingface.co/datasets/promc/reconstruction-scenes/blob/main/chili-salmon-bowl/images/IMG_20260201_161452.jpg"
+    },
+    {
+      "src": "./sample/05.jpg",
+      "name": "餐盘 · 视角 05",
+      "originalUrl": "https://huggingface.co/datasets/promc/reconstruction-scenes/blob/main/chili-salmon-bowl/images/IMG_20260201_161540.jpg"
+    },
+    {
+      "src": "./sample/06.jpg",
+      "name": "餐盘 · 视角 06",
+      "originalUrl": "https://huggingface.co/datasets/promc/reconstruction-scenes/blob/main/chili-salmon-bowl/images/IMG_20260201_161538.jpg"
+    },
+    {
+      "src": "./sample/07.jpg",
+      "name": "餐盘 · 视角 07",
+      "originalUrl": "https://huggingface.co/datasets/promc/reconstruction-scenes/blob/main/chili-salmon-bowl/images/IMG_20260201_161537.jpg"
+    },
+    {
+      "src": "./sample/08.jpg",
+      "name": "餐盘 · 视角 08",
+      "originalUrl": "https://huggingface.co/datasets/promc/reconstruction-scenes/blob/main/chili-salmon-bowl/images/IMG_20260201_161535.jpg"
+    }
+  ]
+}

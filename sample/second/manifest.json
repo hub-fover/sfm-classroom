@@ -1,0 +1,63 @@
+{
+  "title": "科尔诺攀岩岩壁",
+  "description": "无人机从多个侧向位置拍摄同一片岩壁，保留岩石裂缝、植被与坡脚。",
+  "observation": "旋转点云观察岩壁的正面和侧面。对照原片，岩石裂缝、植被与铁轨附近的点分布有何不同？",
+  "source": "Wikimedia Commons · Korno climbing rock",
+  "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Photogrammetry_of_Korno_climbing_rock",
+  "credit": "Zbytovsky · CC0 1.0 · 无人机实拍，已缩放压缩",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "focalRatio": 0.68947,
+  "representative": [
+    0,
+    4,
+    7
+  ],
+  "images": [
+    {
+      "src": "./sample/second/01.jpg",
+      "name": "岩壁 · 视角 01",
+      "originalUrl": "https://commons.wikimedia.org/wiki/File:Photogrammetry_dataset_of_Korno_climbing_rock_02.jpg"
+    },
+    {
+      "src": "./sample/second/02.jpg",
+      "name": "岩壁 · 视角 02",
+      "originalUrl": "https://commons.wikimedia.org/wiki/File:Photogrammetry_dataset_of_Korno_climbing_rock_03.jpg"
+    },
+    {
+      "src": "./sample/second/03.jpg",
+      "name": "岩壁 · 视角 03",
+      "originalUrl": "https://commons.wikimedia.org/wiki/File:Photogrammetry_dataset_of_Korno_climbing_rock_04.jpg"
+    },
+    {
+      "src": "./sample/second/04.jpg",
+      "name": "岩壁 · 视角 04",
+      "originalUrl": "https://commons.wikimedia.org/wiki/File:Photogrammetry_dataset_of_Korno_climbing_rock_05.jpg"
+    },
+    {
+      "src": "./sample/second/05.jpg",
+      "name": "岩壁 · 视角 05",
+      "originalUrl": "https://commons.wikimedia.org/wiki/File:Photogrammetry_dataset_of_Korno_climbing_rock_07.jpg"
+    },
+    {
+      "src": "./sample/second/06.jpg",
+      "name": "岩壁 · 视角 06",
+      "originalUrl": "https://commons.wikimedia.org/wiki/File:Photogrammetry_dataset_of_Korno_climbing_rock_08.jpg"
+    },
+    {
+      "src": "./sample/second/07.jpg",
+      "name": "岩壁 · 视角 07",
+      "originalUrl": "https://commons.wikimedia.org/wiki/File:Photogrammetry_dataset_of_Korno_climbing_rock_10.jpg"
+    },
+    {
+      "src": "./sample/second/08.jpg",
+      "name": "岩壁 · 视角 08",
+      "originalUrl": "https://commons.wikimedia.org/wiki/File:Photogrammetry_dataset_of_Korno_climbing_rock_11.jpg"
+    }
+  ],
+  "reconstruction": {
+    "preview": "./sample/second/reconstruction.webp",
+    "registered": 8,
+    "points": 4876
+  }
+}

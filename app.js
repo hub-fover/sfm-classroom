@@ -15,16 +15,27 @@ const runButton = get('reconstruct');
 const sampleButton = get('load-sample');
 const caseButton = get('run-sample-case');
 const resultPanel = get('result-panel');
+const matchDialog = get('match-dialog');
 const viewer = new CloudViewer(get('point-canvas'));
+const capturePlan = new CapturePlan(get('capture-plan-canvas'));
+const caseTabs = Array.from(document.querySelectorAll('.case-tabs [role="tab"]'));
+const caseSources = { bowl: './sample/manifest.json?v=3', rock: './sample/second/manifest.json' };
+const caseCatalog = new Map();
+const numberFormat = new Intl.NumberFormat('zh-CN');
+const captureModeNotes = {
+  orbit: '手机沿弧线横移，同时一直对准物体。近处和远处的纹理在照片里的相对位置会变化，产生可用于估计深度的视差。',
+  turn: '手机大致停在同一个位置，只改变镜头朝向。画面虽然变了，观测位置几乎相同，缺少稳定推算深度所需的视差。',
+};
 
 let loadingPhotos = false;
 let cameraStream = null;
 let cameraRequest = 0;
 let takingPhoto = false;
-let sample = null;
+let selectedCase = 'bowl';
 let nextPhotoId = 1;
 let currentRun = null;
 let currentResult = null;
+let matchRequest = 0;
 
 function setMessage(message, kind = '') {
   const element = get('capture-message');
@@ -44,6 +55,7 @@ function resetScene() {
   get('viewer-controls').hidden = true;
   get('progress-overlay').hidden = true;
   get('result-detail').hidden = true;
+  get('result-analysis').hidden = true;
   get('point-count').textContent = '—';
   get('camera-count').textContent = '—';
   get('show-cameras').disabled = true;
@@ -56,6 +68,7 @@ function resetScene() {
 function refreshControls() {
   const busy = Boolean(currentRun) || loadingPhotos;
   const full = photos.length >= maximumPhotos;
+  const sampleReady = caseCatalog.has(selectedCase);
   get('photo-count').textContent = `${photos.length} 张`;
   get('open-camera').disabled = busy || full;
   get('open-files').disabled = busy || full;
@@ -63,8 +76,9 @@ function refreshControls() {
   get('cancel-run').hidden = !currentRun;
   runButton.hidden = Boolean(currentRun);
   runButton.disabled = busy || photos.length < minimumPhotos;
-  sampleButton.disabled = busy || !sample;
-  caseButton.disabled = busy || !sample;
+  sampleButton.disabled = busy || !sampleReady;
+  caseButton.disabled = busy || !sampleReady;
+  for (const tab of caseTabs) tab.disabled = loadingPhotos || !caseCatalog.has(tab.dataset.case);
   for (const button of get('photo-list').querySelectorAll('button')) button.disabled = busy;
   takePhoto.disabled = !video.videoWidth || !cameraStream || takingPhoto || full;
 }
@@ -73,7 +87,14 @@ function refreshPhotos() {
   const list = get('photo-list');
   list.replaceChildren();
   get('image-section').hidden = photos.length === 0;
-  get('sample-attribution').hidden = !photos.some((photo) => photo.sample);
+  const sourcePhoto = photos.find((photo) => photo.sampleId);
+  const source = caseCatalog.get(sourcePhoto?.sampleId);
+  get('sample-attribution').hidden = !source;
+  if (source) {
+    get('sample-source').textContent = source.source || source.title;
+    get('sample-source').href = source.sourceUrl;
+    get('sample-credit').textContent = source.credit ? ` · ${source.credit}` : '';
+  }
   photos.forEach((photo, index) => {
     const item = document.createElement('li');
     const image = new Image();
@@ -166,7 +187,7 @@ function toJpeg(canvas, quality) {
   });
 }
 
-async function makePhoto(blob, name, isSample = false) {
+async function makePhoto(blob, name, sampleId = null) {
   const { thumbnail, working } = await withDecodedImage(blob, async (image, width, height) => {
     if (Math.min(width, height) < 96) throw new Error('照片尺寸太小。');
     const small = resizeImage(image, width, height, 260);
@@ -174,7 +195,7 @@ async function makePhoto(blob, name, isSample = false) {
     const thumbnail = await toJpeg(small.canvas, .85);
     return { thumbnail, working: await toJpeg(scaled.canvas, .95) };
   });
-  return { id: nextPhotoId++, name, thumbnail: URL.createObjectURL(thumbnail), blob: working, sample: isSample };
+  return { id: nextPhotoId++, name, thumbnail: URL.createObjectURL(thumbnail), blob: working, sampleId };
 }
 
 async function addFiles(files) {
@@ -201,33 +222,93 @@ async function addFiles(files) {
   else if (files.length > remaining) setMessage(`本次仅添加前 ${remaining} 张。每次实验最多 ${maximumPhotos} 张。`);
 }
 
-async function prepareSample() {
-  try {
-    const response = await fetch('./sample/manifest.json');
-    if (!response.ok) throw new Error();
-    const manifest = await response.json();
-    if (!Array.isArray(manifest.images) || manifest.images.length < minimumPhotos) throw new Error();
-    sample = manifest;
-    const cover = get('sample-cover');
-    cover.src = sample.images[0].src;
-    cover.onload = () => { cover.hidden = false; };
-    get('sample-description').textContent = `${sample.title} · ${sample.images.length} 张`;
-    get('sample-source').textContent = sample.source || sample.title;
-    get('sample-source').href = sample.sourceUrl;
-    get('sample-credit').textContent = sample.credit ? ` · ${sample.credit}` : '';
-  } catch {
-    get('sample-description').textContent = '示例暂不可用';
-    setCaseStatus('示例照片暂时无法加载，刷新页面后可重试。');
+function createCasePhoto(image, index, showLabel) {
+  const link = document.createElement('a');
+  link.href = image.src;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  const photo = new Image();
+  photo.src = image.src;
+  photo.loading = 'lazy';
+  photo.alt = showLabel ? '' : image.name;
+  link.append(photo);
+  if (showLabel) {
+    const label = document.createElement('span');
+    label.textContent = `视角 ${index + 1}`;
+    link.append(label);
   }
+  return link;
+}
+
+function selectCase(id) {
+  const sample = caseCatalog.get(id);
+  if (!sample) return;
+  selectedCase = id;
+  for (const tab of caseTabs) {
+    const selected = tab.dataset.case === id;
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+  }
+  get('case-panel').setAttribute('aria-labelledby', `case-tab-${id}`);
+  get('case-title').textContent = sample.title;
+  get('case-description').textContent = sample.description;
+  get('case-observation').textContent = sample.observation;
+  get('case-input-caption').textContent = `共 ${sample.images.length} 个实拍视角，图中选取 3 张`;
+  const gallery = get('case-photos');
+  gallery.dataset.case = id;
+  gallery.replaceChildren(...sample.representative.map((index) => createCasePhoto(sample.images[index], index, false)));
+  const preview = get('case-preview');
+  preview.src = sample.reconstruction.preview;
+  preview.alt = `${sample.title}的彩色稀疏点云实测结果`;
+  get('case-result-caption').textContent = `本次定位 ${sample.reconstruction.registered}/${sample.images.length} 个视角，生成 ${numberFormat.format(sample.reconstruction.points)} 个三维点`;
+  get('case-credit').textContent = `照片来源 ${sample.credit}`;
+  get('case-source').href = sample.sourceUrl;
+  get('case-inputs').open = false;
+  get('case-inputs-label').textContent = `查看全部 ${sample.images.length} 张输入照片`;
+  get('case-inputs-grid').replaceChildren(...sample.images.map((image, index) => createCasePhoto(image, index, true)));
+  const cover = get('sample-cover');
+  cover.onload = () => { cover.hidden = false; };
+  cover.src = sample.images[0].src;
+  get('sample-description').textContent = `${sample.title} · ${sample.images.length} 张`;
+  setCaseStatus('');
   refreshControls();
 }
 
-async function loadSample() {
+async function prepareSamples() {
+  await Promise.all(Object.entries(caseSources).map(async ([id, url]) => {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('案例未能加载。');
+      const sample = await response.json();
+      if (!Array.isArray(sample.images) || sample.images.length < minimumPhotos ||
+          !sample.reconstruction?.preview || sample.representative?.length !== 3 ||
+          sample.representative.some((index) => !sample.images[index])) return;
+      caseCatalog.set(id, { ...sample, id });
+      if (id === selectedCase) selectCase(id);
+      refreshControls();
+    } catch {
+      // A failed optional sample does not affect the camera or other examples.
+    }
+  }));
+  if (!caseCatalog.has(selectedCase)) {
+    const available = caseCatalog.keys().next().value;
+    if (available) selectCase(available);
+    else {
+      get('sample-description').textContent = '示例暂不可用';
+      setCaseStatus('示例照片暂时无法加载，刷新页面后可重试。');
+    }
+  }
+}
+
+async function loadSample(sample) {
   if (!sample || loadingPhotos || currentRun) return false;
-  if (photos.length) {
-    const isSample = photos.every((photo) => photo.sample);
-    setMessage(isSample ? '已加载实拍示例，可以开始重建。' : '请先清空当前照片，再加载实拍示例。');
-    return isSample;
+  if (photos.some((photo) => !photo.sampleId)) {
+    setMessage('请先清空当前照片，再加载实拍示例。');
+    return false;
+  }
+  if (photos.length === sample.images.length && photos.every((photo) => photo.sampleId === sample.id)) {
+    setMessage('已加载实拍示例，可以开始重建。');
+    return true;
   }
   loadingPhotos = true;
   refreshControls();
@@ -237,8 +318,9 @@ async function loadSample() {
     for (const item of sample.images.slice(0, maximumPhotos)) {
       const response = await fetch(item.src);
       if (!response.ok) throw new Error();
-      loaded.push(await makePhoto(await response.blob(), item.name || `示例 ${loaded.length + 1}`, true));
+      loaded.push(await makePhoto(await response.blob(), item.name || `示例 ${loaded.length + 1}`, sample.id));
     }
+    photos.splice(0).forEach((photo) => URL.revokeObjectURL(photo.thumbnail));
     photos.push(...loaded);
     photosChanged(`已加载 ${photos.length} 张实拍示例，点击开始重建。`);
     return true;
@@ -259,12 +341,12 @@ function setCaseStatus(message) {
 }
 
 async function runSampleCase() {
-  if (photos.length && (photos.length !== sample.images.length || photos.some((photo) => !photo.sample))) {
-    setCaseStatus('实验区已有一组照片。请完成当前实验，或清空后再次运行示例。');
+  if (photos.some((photo) => !photo.sampleId)) {
+    setCaseStatus('实验区已有你添加的照片。请完成当前实验，或清空后再次运行示例。');
     return;
   }
   setCaseStatus('正在准备示例照片…');
-  if (!await loadSample()) {
+  if (!await loadSample(caseCatalog.get(selectedCase))) {
     setCaseStatus('示例下载失败，请重试。');
     return;
   }
@@ -377,14 +459,20 @@ function showResult(run, result) {
   get('viewer-controls').hidden = false;
   get('show-cameras').disabled = false;
   get('download-ply').disabled = false;
-  get('point-count').textContent = result.points.length.toLocaleString('zh-CN');
+  get('point-count').textContent = numberFormat.format(result.points.length);
   get('camera-count').textContent = `${result.cameras.length}/${photos.length}`;
   const detail = get('result-detail');
   detail.hidden = false;
   const partial = result.cameras.length < photos.length;
-  detail.textContent = partial
-    ? '部分照片未定位。可补拍相邻视角后重试。拖动旋转，双指缩放。'
-    : '拖动旋转，滚轮或双指缩放。蓝色标记为相机位置。';
+  const registeredIndices = new Set(result.cameras.map(({ index }) => index));
+  const unregistered = photos.flatMap((_, index) => registeredIndices.has(index) ? [] : [index + 1]);
+  get('result-note').textContent = partial
+    ? `未定位视角 ${unregistered.join('、')}。可在这些视角附近补拍，再沿拍摄路线整理照片并重新导入。`
+    : '拖动旋转，滚轮或双指缩放。青色标记为相机位置。';
+  if (result.matchPreview?.matches.length && result.stats) {
+    get('result-analysis').hidden = false;
+    get('match-summary').textContent = `共检测 ${numberFormat.format(result.stats.features)} 个特征，初始影像对确认 ${numberFormat.format(result.stats.matches)} 个匹配。`;
+  }
   setScene(partial ? '部分完成' : '重建完成', 'done');
   setMessage(`重建完成，已定位 ${result.cameras.length} 张照片。`);
   if (matchMedia('(max-width: 690px)').matches) resultPanel.scrollIntoView({ block: 'start' });
@@ -441,11 +529,48 @@ async function reconstruct() {
     worker.addEventListener('message', (event) => onWorkerMessage(run, event));
     worker.addEventListener('error', () => showError(run, '浏览器未能运行重建模块。请刷新页面后重试。'));
     worker.addEventListener('messageerror', () => showError(run, '重建结果无法读取，请重试。'));
-    const options = photos.every((photo) => photo.sample) ? { focal: sample.focalRatio } : {};
+    const sampleId = photos[0].sampleId;
+    const sample = caseCatalog.get(sampleId);
+    const options = sample && photos.every((photo) => photo.sampleId === sampleId) ? { focal: sample.focalRatio } : {};
     worker.postMessage({ type: 'reconstruct', images, options }, images.map((image) => image.data.buffer));
   } catch {
     showError(run, '无法读取照片或启动重建。请重试，或减少照片数量。');
   }
+}
+
+async function inspectMatches() {
+  const preview = currentResult?.matchPreview;
+  if (!preview?.matches.length || matchDialog.open) return;
+  const [i, j] = preview.indices;
+  const canvas = get('match-canvas');
+  const detail = get('match-detail');
+  const download = get('download-matches');
+  const request = ++matchRequest;
+  canvas.hidden = true;
+  download.disabled = true;
+  get('match-views').textContent = `左图视角 ${i + 1}　·　右图视角 ${j + 1}`;
+  detail.textContent = '正在绘制匹配连线…';
+  matchDialog.showModal();
+  try {
+    const { shown } = await renderMatchPreview(canvas, { left: photos[i].blob, right: photos[j].blob, matches: preview.matches });
+    if (request !== matchRequest || !matchDialog.open) return;
+    canvas.hidden = false;
+    download.disabled = false;
+    detail.textContent = `图中抽取 ${shown} 对。每条线连接同一处纹理在两张照片中的位置，这些对应关系用于估计相机位置和深度。`;
+  } catch {
+    if (request === matchRequest && matchDialog.open) detail.textContent = '无法绘制匹配图。请关闭预览后重试。';
+  }
+}
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 function exportPly() {
@@ -455,14 +580,7 @@ function exportPly() {
     `element vertex ${points.length}`, 'property float x', 'property float y', 'property float z',
     'property uchar red', 'property uchar green', 'property uchar blue', 'end_header'];
   const vertices = points.map(({ x, y, z, r, g, b }) => `${x} ${y} ${z} ${Math.round(r)} ${Math.round(g)} ${Math.round(b)}`);
-  const url = URL.createObjectURL(new Blob([[...header, ...vertices, ''].join('\n')], { type: 'application/octet-stream' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'sfm-point-cloud.ply';
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  downloadBlob(new Blob([[...header, ...vertices, ''].join('\n')], { type: 'application/octet-stream' }), 'sfm-point-cloud.ply');
 }
 
 get('open-camera').addEventListener('click', openCamera);
@@ -491,8 +609,35 @@ get('clear-photos').addEventListener('click', () => {
   photosChanged();
   get('open-camera').focus();
 });
-sampleButton.addEventListener('click', loadSample);
+sampleButton.addEventListener('click', () => loadSample(caseCatalog.get(selectedCase)));
 caseButton.addEventListener('click', runSampleCase);
+for (const tab of caseTabs) {
+  tab.addEventListener('click', () => selectCase(tab.dataset.case));
+  tab.addEventListener('keydown', (event) => {
+    const available = caseTabs.filter((item) => !item.disabled);
+    const index = available.indexOf(tab);
+    const destinations = {
+      ArrowLeft: available[(index + available.length - 1) % available.length],
+      ArrowRight: available[(index + 1) % available.length],
+      Home: available[0],
+      End: available.at(-1),
+    };
+    const next = destinations[event.key];
+    if (!next) return;
+    event.preventDefault();
+    selectCase(next.dataset.case);
+    next.focus();
+  });
+}
+const captureModeButtons = document.querySelectorAll('[data-capture-mode]');
+for (const button of captureModeButtons) {
+  button.addEventListener('click', () => {
+    const mode = button.dataset.captureMode;
+    capturePlan.setMode(mode);
+    for (const item of captureModeButtons) item.setAttribute('aria-pressed', String(item === button));
+    get('capture-plan-note').textContent = captureModeNotes[mode];
+  });
+}
 for (const id of ['close-camera', 'done-camera']) get(id).addEventListener('click', () => cameraDialog.close());
 get('use-native-camera').addEventListener('click', () => {
   cameraDialog.close();
@@ -518,7 +663,13 @@ get('zoom-out').addEventListener('click', () => viewer.zoom(.8));
 get('reset-view').addEventListener('click', () => viewer.reset());
 get('show-cameras').addEventListener('change', (event) => viewer.setCamerasVisible(event.target.checked));
 get('download-ply').addEventListener('click', exportPly);
+get('inspect-matches').addEventListener('click', inspectMatches);
+get('close-matches').addEventListener('click', () => matchDialog.close());
+matchDialog.addEventListener('close', () => { matchRequest++; });
+get('download-matches').addEventListener('click', () => {
+  get('match-canvas').toBlob((blob) => { if (blob) downloadBlob(blob, 'sfm-photo-matches.png'); }, 'image/png');
+});
 
 resetScene();
 refreshControls();
-prepareSample();
+prepareSamples();

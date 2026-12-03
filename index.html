@@ -7,9 +7,11 @@
   <meta name="description" content="用手机拍摄同一物体的多视角照片，在浏览器中完成运动恢复结构实验。">
   <title>SfM 实拍实验室</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='13' fill='%232858df'/%3E%3Cpath d='m24 10 12 7v14l-12 7-12-7V17zm0 14 12-7m-12 7-12-7m12 7v14' stroke='white' fill='none' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=3">
   <script defer src="./viewer.js"></script>
-  <script defer src="./app.js"></script>
+  <script defer src="./capture-plan.js"></script>
+  <script defer src="./matches.js"></script>
+  <script defer src="./app.js?v=3"></script>
 </head>
 <body>
   <header class="site-header">
@@ -109,53 +111,109 @@
             <button class="button download-button" id="download-ply" type="button" disabled>导出 PLY</button>
           </div>
         </div>
-        <p class="result-detail" id="result-detail" hidden></p>
+        <div class="result-detail" id="result-detail" hidden>
+          <p id="result-note"></p>
+          <div class="result-analysis" id="result-analysis" hidden>
+            <p id="match-summary"></p>
+            <button class="button download-button" id="inspect-matches" type="button">查看匹配点</button>
+          </div>
+        </div>
       </section>
     </div>
 
     <section class="case-section" id="sample-case" aria-labelledby="case-heading">
-      <h2 id="case-heading">示例案例</h2>
-      <article class="case-panel">
+      <div class="section-heading">
+        <h2 id="case-heading">示例案例</h2>
+        <a class="button button-secondary" href="./materials/sfm-classroom-pack.zip" download>下载案例素材包</a>
+      </div>
+      <div class="case-tabs" role="tablist" aria-label="切换实拍案例">
+        <button type="button" id="case-tab-bowl" role="tab" aria-selected="true" aria-controls="case-panel" data-case="bowl" disabled>三文鱼餐盘</button>
+        <button type="button" id="case-tab-rock" role="tab" aria-selected="false" aria-controls="case-panel" data-case="rock" tabindex="-1" disabled>科尔诺攀岩岩壁</button>
+      </div>
+      <article class="case-panel" id="case-panel" role="tabpanel" aria-labelledby="case-tab-bowl" tabindex="0">
         <header class="case-header">
           <div>
-            <h3>三文鱼餐盘</h3>
-            <p>手机从不同位置拍摄同一只餐盘。对照原始视角与点云，找找哪些纹理在三维空间里仍然可见。</p>
+            <h3 id="case-title">三文鱼餐盘</h3>
+            <p id="case-description">手机从不同位置拍摄同一只餐盘。</p>
           </div>
           <button class="button button-primary" id="run-sample-case" type="button" disabled>运行这个案例</button>
         </header>
         <p class="case-status" id="case-status" role="status" hidden></p>
         <div class="case-grid">
           <figure class="case-figure">
-            <div class="case-photos">
+            <div class="case-photos" id="case-photos">
               <img src="./sample/01.jpg" loading="lazy" width="630" height="840" alt="手机拍摄的餐盘，视角一">
               <img src="./sample/04.jpg" loading="lazy" width="630" height="840" alt="手机拍摄的餐盘，视角四">
               <img src="./sample/08.jpg" loading="lazy" width="630" height="840" alt="手机拍摄的餐盘，视角八">
             </div>
-            <figcaption><strong>输入照片</strong><span>共 8 个实拍视角，图中选取 3 张</span></figcaption>
+            <figcaption><strong>输入照片</strong><span id="case-input-caption">共 8 个实拍视角，图中选取 3 张</span></figcaption>
           </figure>
           <figure class="case-figure">
             <div class="case-preview">
-              <img src="./sample/reconstruction.webp" loading="lazy" alt="用示例照片重建的餐盘彩色稀疏点云">
+              <img id="case-preview" src="./sample/reconstruction.webp" loading="lazy" alt="用示例照片重建的餐盘彩色稀疏点云">
             </div>
-            <figcaption><strong>重建结果</strong><span>本次定位 8/8 个视角，生成 1,684 个三维点</span></figcaption>
+            <figcaption><strong>重建结果</strong><span id="case-result-caption">本次定位 8/8 个视角，生成 1,684 个三维点</span></figcaption>
           </figure>
         </div>
-        <p class="case-credit">照片来源 Charin Rungchaowarat（promc），CC0 1.0。<a href="https://huggingface.co/datasets/promc/reconstruction-scenes/tree/main/chili-salmon-bowl/images" target="_blank" rel="noopener noreferrer">查看原始照片</a></p>
+        <p class="case-observation"><strong>观察任务</strong><span id="case-observation">在原图和点云中找出餐盘边缘与食物纹理，比较木桌上的可见区域。</span></p>
+        <details class="case-inputs" id="case-inputs">
+          <summary id="case-inputs-label">查看全部输入照片</summary>
+          <div id="case-inputs-grid" class="case-inputs-grid"></div>
+        </details>
+        <p class="case-credit"><span id="case-credit">照片来源 Charin Rungchaowarat（promc），CC0 1.0。</span> <a id="case-source" href="https://huggingface.co/datasets/promc/reconstruction-scenes/tree/main/chili-salmon-bowl/images" target="_blank" rel="noopener noreferrer">查看原始照片</a></p>
       </article>
     </section>
 
     <section class="guide" id="guide" aria-labelledby="guide-heading">
-      <h2 id="guide-heading">怎样拍，更容易重建？</h2>
+      <div class="section-heading">
+        <h2 id="guide-heading">怎样拍，更容易重建？</h2>
+        <a class="button button-secondary" href="#class-tasks">查看课堂任务</a>
+      </div>
       <div class="guide-grid">
         <article class="guide-card"><span class="guide-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h6m-6 4h4"/></svg></span><div><h3>找一个有纹理的物体</h3><p>彩色书盒、积木或印花纸杯都可以。让物体保持静止，避免玻璃、反光表面和大面积纯色。</p></div></article>
         <article class="guide-card"><span class="guide-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="6" transform="rotate(-35 12 12)"/></svg></span><div><h3>带着手机移动</h3><p>先沿物体前方的小弧线拍摄。每次横移一小步，约换 10–15°，让相邻照片的大部分内容重叠。</p></div></article>
         <article class="guide-card"><span class="guide-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></span><div><h3>保持清晰和一致</h3><p>使用均匀光线，保持手机方向和焦段一致。用主摄的 1×，移动身体换视角，避免数码变焦。</p></div></article>
       </div>
+      <article class="capture-lesson">
+        <div class="capture-lesson-copy">
+          <h3>换视角时，手机应该怎么动？</h3>
+          <p>切换两种拍法，看俯视图里的相机位置怎么变。半透明区域表示手机的取景方向。</p>
+          <div class="capture-modes" aria-label="对比拍摄方式">
+            <button class="button button-secondary" type="button" data-capture-mode="orbit" aria-pressed="true">绕物体移动</button>
+            <button class="button button-secondary" type="button" data-capture-mode="turn" aria-pressed="false">原地转动手机</button>
+          </div>
+          <p class="capture-explanation" id="capture-plan-note" aria-live="polite">手机沿弧线横移，同时一直对准物体。近处和远处的纹理在照片里的相对位置会变化，产生可用于估计深度的视差。</p>
+        </div>
+        <canvas id="capture-plan-canvas" aria-hidden="true"></canvas>
+      </article>
+
+      <details class="principle">
+        <summary>重建卡住或只定位了几张，怎么补拍？</summary>
+        <dl class="troubleshooting">
+          <dt>几张照片都差不多</dt><dd>保持物体静止，人横移一小步再拍。相机中心需要改变，确保同一处纹理仍然在画面里。</dd>
+          <dt>跳过了太多角度</dt><dd>在未定位视角和最近的已定位视角之间补 2–3 张。保持焦段和手机方向一致，再按拍摄路线顺序重新导入整组照片。</dd>
+          <dt>只有背景有点，物体上很少</dt><dd>让主体在画面中占更大比例并对焦。纯色、透明或发亮的物体可以换成有印花、表面哑光的物体。</dd>
+          <dt>点云歪斜或有离群点</dt><dd>删除明显模糊、变焦或遮挡的照片再运行。检查匹配连线是否落在同一处纹理上。点云坐标采用相对比例。</dd>
+        </dl>
+      </details>
       <details class="principle">
         <summary>为什么几张照片能恢复三维结构？</summary>
-        <p>SfM（运动恢复结构）先在不同照片中寻找同一个角点或纹理，再根据匹配关系估计相机位置，最后用三角测量把这些特征定位到三维空间。这个实验输出彩色稀疏点云，坐标采用相对比例。</p>
-        <p>课堂对照实验：先用相邻的 3 张运行，再加上几个有重叠的新视角，比较定位照片数与点云覆盖。<a href="https://colmap.github.io/tutorial.html" target="_blank" rel="noopener noreferrer">COLMAP 的 SfM 流程</a></p>
+        <p>SfM（运动恢复结构）先提取容易辨认的局部特征，在两张照片间建立对应，再用几何约束筛除不一致的匹配。根据相机位置和方向，每对匹配点对应空间里的两条观测射线，算法据此估计三维点的位置。</p>
+        <p>浏览器实验会从一对有足够匹配的图像开始，逐步加入其他能定位的视角。输出是彩色稀疏点云，坐标采用相对比例。<a href="https://colmap.github.io/tutorial.html" target="_blank" rel="noopener noreferrer">COLMAP 的 SfM 流程</a></p>
       </details>
+    </section>
+
+    <section class="tasks" id="class-tasks" aria-labelledby="tasks-heading">
+      <div class="section-heading">
+        <h2 id="tasks-heading">课堂对照实验</h2>
+        <a class="button button-secondary" href="./materials/field-notes.md" download="SfM-实验记录单.md">下载实验记录单</a>
+      </div>
+      <p class="task-intro">每次只改一个拍摄条件。比较定位比例与物体表面覆盖，再结合点数判断重建效果。</p>
+      <div class="tasks-grid">
+        <article class="task-card"><h3>照片数量与覆盖范围</h3><p>先用餐盘案例的 8 张照片重建，记录结果。保留相邻的 3 张再跑一次，对比点云里餐盘边缘保留了多少。</p><p><strong>记录</strong>输入张数、定位张数、三维点数与缺失区域。</p></article>
+        <article class="task-card"><h3>横移与原地转动</h3><p>对同一物体拍两组，各拍 6 张。一组移动身体绕物体，另一组站在原地转动手机，尽量让物体始终在画面内。</p><p><strong>记录</strong>能否定位相机，以及物体表面能否形成连续的点分布。</p></article>
+        <article class="task-card"><h3>哪些地方容易匹配？</h3><p>跑完一个案例后打开「查看匹配点」，选出三对连线，在两张图上分别找到它们。再观察稀疏点云中点多和点少的区域。</p><p><strong>记录</strong>连线两端的纹理，以及天空、反光或纯色区域的表现。</p></article>
+      </div>
     </section>
   </main>
 
@@ -163,6 +221,15 @@
     <div class="dialog-header"><div><h2 id="camera-heading">实拍拍摄</h2><p id="camera-status" role="status">正在启动相机…</p></div><button class="viewer-button close-button" type="button" id="close-camera" aria-label="关闭相机">×</button></div>
     <div class="camera-preview"><video id="camera-video" autoplay muted playsinline></video><div class="camera-frame" aria-hidden="true"></div></div>
     <div class="dialog-actions"><button class="button button-secondary" type="button" id="use-native-camera">系统相机</button><button class="button button-primary" type="button" id="take-photo" disabled>拍一张</button><button class="button button-secondary" type="button" id="done-camera">完成</button></div>
+  </dialog>
+  <dialog id="match-dialog" class="camera-dialog match-dialog" aria-labelledby="match-heading">
+    <div class="dialog-header">
+      <div><h2 id="match-heading">两张照片里的同一处纹理</h2><p id="match-views"></p></div>
+      <button class="viewer-button close-button" type="button" id="close-matches" aria-label="关闭匹配点预览">×</button>
+    </div>
+    <canvas id="match-canvas" role="img" aria-label="两张原始照片及其匹配连线" hidden></canvas>
+    <p class="match-detail" id="match-detail" role="status"></p>
+    <div class="dialog-actions"><button class="button button-secondary" type="button" id="download-matches" disabled>下载匹配图</button></div>
   </dialog>
 </body>
 </html>

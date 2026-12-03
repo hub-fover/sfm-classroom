@@ -13,6 +13,7 @@ const video = get('camera-video');
 const takePhoto = get('take-photo');
 const runButton = get('reconstruct');
 const sampleButton = get('load-sample');
+const caseButton = get('run-sample-case');
 const resultPanel = get('result-panel');
 const viewer = new CloudViewer(get('point-canvas'));
 
@@ -63,6 +64,7 @@ function refreshControls() {
   runButton.hidden = Boolean(currentRun);
   runButton.disabled = busy || photos.length < minimumPhotos;
   sampleButton.disabled = busy || !sample;
+  caseButton.disabled = busy || !sample;
   for (const button of get('photo-list').querySelectorAll('button')) button.disabled = busy;
   takePhoto.disabled = !video.videoWidth || !cameraStream || takingPhoto || full;
 }
@@ -215,15 +217,17 @@ async function prepareSample() {
     get('sample-credit').textContent = sample.credit ? ` · ${sample.credit}` : '';
   } catch {
     get('sample-description').textContent = '示例暂不可用';
+    setCaseStatus('示例照片暂时无法加载，刷新页面后可重试。');
   }
   refreshControls();
 }
 
 async function loadSample() {
-  if (!sample || loadingPhotos || currentRun) return;
+  if (!sample || loadingPhotos || currentRun) return false;
   if (photos.length) {
-    setMessage(photos.every((photo) => photo.sample) ? '已加载实拍示例，可以开始重建。' : '请先清空当前照片，再加载实拍示例。');
-    return;
+    const isSample = photos.every((photo) => photo.sample);
+    setMessage(isSample ? '已加载实拍示例，可以开始重建。' : '请先清空当前照片，再加载实拍示例。');
+    return isSample;
   }
   loadingPhotos = true;
   refreshControls();
@@ -237,13 +241,36 @@ async function loadSample() {
     }
     photos.push(...loaded);
     photosChanged(`已加载 ${photos.length} 张实拍示例，点击开始重建。`);
+    return true;
   } catch {
     loaded.forEach((item) => URL.revokeObjectURL(item.thumbnail));
     setMessage('示例下载失败，请重试，或用自己的照片开始。', 'error');
+    return false;
   } finally {
     loadingPhotos = false;
     refreshControls();
   }
+}
+
+function setCaseStatus(message) {
+  const status = get('case-status');
+  status.textContent = message;
+  status.hidden = !message;
+}
+
+async function runSampleCase() {
+  if (photos.length && (photos.length !== sample.images.length || photos.some((photo) => !photo.sample))) {
+    setCaseStatus('实验区已有一组照片。请完成当前实验，或清空后再次运行示例。');
+    return;
+  }
+  setCaseStatus('正在准备示例照片…');
+  if (!await loadSample()) {
+    setCaseStatus('示例下载失败，请重试。');
+    return;
+  }
+  setCaseStatus('');
+  if (!matchMedia('(max-width: 690px)').matches) resultPanel.scrollIntoView({ block: 'start' });
+  await reconstruct();
 }
 
 function stopCamera() {
@@ -465,6 +492,7 @@ get('clear-photos').addEventListener('click', () => {
   get('open-camera').focus();
 });
 sampleButton.addEventListener('click', loadSample);
+caseButton.addEventListener('click', runSampleCase);
 for (const id of ['close-camera', 'done-camera']) get(id).addEventListener('click', () => cameraDialog.close());
 get('use-native-camera').addEventListener('click', () => {
   cameraDialog.close();

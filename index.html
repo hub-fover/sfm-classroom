@@ -19,7 +19,8 @@
         <span class="brand-name">SfM <span>实拍实验室</span></span>
       </a>
       <nav aria-label="页面导航">
-        <a href="#experiment" class="nav-current">实拍实验</a>
+        <a href="#experiment" class="nav-current nav-experiment">实拍实验</a>
+        <a href="#sample-case">示例案例</a>
         <a href="#guide">拍摄指南</a>
       </nav>
     </div>
@@ -27,9 +28,19 @@
 
   <main class="container" id="experiment">
     <section class="intro" aria-labelledby="main-title">
-      <p class="eyebrow"><span></span>计算机视觉 · STRUCTURE FROM MOTION</p>
-      <h1 id="main-title">从照片到<span>三维点云</span></h1>
-      <p class="intro-copy">用手机绕着同一物体拍几张照片，观察不同视角如何共同恢复空间结构。</p>
+      <div>
+        <p class="eyebrow"><span></span>计算机视觉 · STRUCTURE FROM MOTION</p>
+        <h1 id="main-title">从照片到<span>三维点云</span></h1>
+        <p class="intro-copy">用手机绕着同一物体拍几张照片，观察不同视角如何共同恢复空间结构。</p>
+      </div>
+      <aside class="share-card" aria-labelledby="share-title">
+        <img class="share-qr" src="./share-qr.png" width="114" height="114" alt="扫码打开 SfM 实拍实验室">
+        <div>
+          <h2 id="share-title">扫码用手机打开</h2>
+          <p>用手机后置相机拍摄</p>
+          <a href="./share-qr.png" download="SfM-实拍实验室二维码.png">下载二维码</a>
+        </div>
+      </aside>
     </section>
 
     <div class="workbench">
@@ -59,7 +70,7 @@
 
         <div class="sample-card">
           <div class="sample-thumb" aria-hidden="true"><img id="sample-cover" alt="" hidden><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="m4 15 4-4 4 4 3-3 5 5"/><circle cx="14.5" cy="8.5" r="1"/></svg></div>
-          <div class="sample-text"><strong>实拍示例</strong><span id="sample-description">体验一组多视角照片</span></div>
+          <div class="sample-text"><a class="sample-name" href="#sample-case">实拍示例</a><span id="sample-description">体验一组多视角照片</span></div>
           <button class="text-button sample-button" type="button" id="load-sample">加载</button>
         </div>
         <p class="sample-attribution" id="sample-attribution" hidden>示例来源 <a id="sample-source" target="_blank" rel="noopener noreferrer"></a><span id="sample-credit"></span></p>
@@ -101,6 +112,37 @@
         <p class="result-detail" id="result-detail" hidden></p>
       </section>
     </div>
+
+    <section class="case-section" id="sample-case" aria-labelledby="case-heading">
+      <h2 id="case-heading">示例案例</h2>
+      <article class="case-panel">
+        <header class="case-header">
+          <div>
+            <h3>三文鱼餐盘</h3>
+            <p>手机从不同位置拍摄同一只餐盘。对照原始视角与点云，找找哪些纹理在三维空间里仍然可见。</p>
+          </div>
+          <button class="button button-primary" id="run-sample-case" type="button" disabled>运行这个案例</button>
+        </header>
+        <p class="case-status" id="case-status" role="status" hidden></p>
+        <div class="case-grid">
+          <figure class="case-figure">
+            <div class="case-photos">
+              <img src="./sample/01.jpg" loading="lazy" width="630" height="840" alt="手机拍摄的餐盘，视角一">
+              <img src="./sample/04.jpg" loading="lazy" width="630" height="840" alt="手机拍摄的餐盘，视角四">
+              <img src="./sample/08.jpg" loading="lazy" width="630" height="840" alt="手机拍摄的餐盘，视角八">
+            </div>
+            <figcaption><strong>输入照片</strong><span>共 8 个实拍视角，图中选取 3 张</span></figcaption>
+          </figure>
+          <figure class="case-figure">
+            <div class="case-preview">
+              <img src="./sample/reconstruction.webp" loading="lazy" alt="用示例照片重建的餐盘彩色稀疏点云">
+            </div>
+            <figcaption><strong>重建结果</strong><span>本次定位 8/8 个视角，生成 1,684 个三维点</span></figcaption>
+          </figure>
+        </div>
+        <p class="case-credit">照片来源 Charin Rungchaowarat（promc），CC0 1.0。<a href="https://huggingface.co/datasets/promc/reconstruction-scenes/tree/main/chili-salmon-bowl/images" target="_blank" rel="noopener noreferrer">查看原始照片</a></p>
+      </article>
+    </section>
 
     <section class="guide" id="guide" aria-labelledby="guide-heading">
       <h2 id="guide-heading">怎样拍，更容易重建？</h2>
